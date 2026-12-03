@@ -36,7 +36,12 @@ case "${1:-}" in
     ;;
   project)
     case "${2:-}" in
-      metadata) cat "$DINK_STUB_DIR/metadata.json" ;;
+      metadata)
+        # PlatformIO removes the build folder when the project's source file
+        # list has changed, and a first build generates sources.
+        rm -rf "$DINK_ROOT/.pio/build"
+        cat "$DINK_STUB_DIR/metadata.json"
+        ;;
       config) cat "$DINK_STUB_DIR/config.json" ;;
     esac
     ;;
@@ -205,6 +210,16 @@ class BuildTest(unittest.TestCase):
         }
         self.assertEqual(json.loads(fixture.manifest().read_text(encoding="utf-8")), expected)
         self.assertIn("--cache-disable", (fixture.stub_dir / "run.sconsflags").read_text().split())
+
+    def test_the_build_is_the_last_pio_call(self):
+        fixture = Fixture(self)
+        result = fixture.build()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(stubs.calls(fixture.stub_dir, "pio"), [
+            f"project metadata -e {PIO_ENV} --json-output",
+            "project config --json-output",
+            f"run -e {PIO_ENV}",
+        ])
 
     def test_local_override_is_refused_and_clears_the_old_set(self):
         fixture = Fixture(self)

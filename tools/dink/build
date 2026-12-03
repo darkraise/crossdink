@@ -37,16 +37,19 @@ rm -f "$BUILD_DIR/bootloader.bin" "$BUILD_DIR/partitions.bin" "$BUILD_DIR/firmwa
 # the deleted images instead of restoring them.
 export SCONSFLAGS="${SCONSFLAGS:+$SCONSFLAGS }--cache-disable"
 
-if ! dink_pio run -e "$PIO_ENV" >"$LOGS/build.log" 2>&1; then
-  echo "build: FAILED — see $LOGS/build.log"
-  exit 1
-fi
+# The queries come before the build, which must be the last pio call:
+# PlatformIO removes .pio/build when the project's source file list has
+# changed since its previous call, and a first build generates sources.
 if ! dink_pio project metadata -e "$PIO_ENV" --json-output >"$LOGS/metadata.json" 2>"$LOGS/metadata.err"; then
   echo "build: FAILED — pio project metadata, see $LOGS/metadata.err"
   exit 1
 fi
 if ! dink_pio project config --json-output >"$LOGS/project-config.json" 2>"$LOGS/project-config.err"; then
   echo "build: FAILED — pio project config, see $LOGS/project-config.err"
+  exit 1
+fi
+if ! dink_pio run -e "$PIO_ENV" >"$LOGS/build.log" 2>&1; then
+  echo "build: FAILED — see $LOGS/build.log"
   exit 1
 fi
 
