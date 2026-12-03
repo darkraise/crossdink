@@ -1,0 +1,64 @@
+# Upstream hooks
+
+Crossdink is a fork of `crosspoint-reader/crosspoint-reader`, branch
+`feat-metalio-eink4plus`. This file records the upstream commit the fork is
+based on and every place where the fork touches an upstream file.
+`python tools/dink/hooks-audit` checks the index against it.
+
+## Base
+
+```text
+upstream: 11825be452eb9ec1eab789a0d138104d76d1966c
+sdk: 4af0c3c11a47a49537c9d03564df2cc20235c7c0
+pre-merge-main: ce2dd027e1a88fd07881bd1d75b30a2d4aad2d8b
+```
+
+## Additive roots
+
+A file the fork adds must sit under one of these. Matching is by path
+component: a root ending in `/` matches every path below that directory, `*`
+matches inside one component only, and a root with neither matches that exact
+path.
+
+- `src/dink/`
+- `lib/Dink*/`
+- `test/dink/`
+- `tools/dink/`
+- `docs/dforge/`
+- `docs/dink/`
+- `docs/upstream-hooks.md`
+- `.github/workflows/dink-*.yml`
+- `.dforge/`
+
+## Hooks
+
+Upstream files the fork changes. Kind is `content` (same mode, other
+content), `type` (the mode differs) or `deleted`.
+
+| Path | Kind | Reason |
+|---|---|---|
+| `.gitattributes` | content | Adds the union merge rule for `docs/dforge/plans/completed.md`. |
+| `.gitmodules` | content | Points the `freeink-sdk` submodule at the private fork `crossdink-freeink-sdk`. |
+
+## Baseline notes
+
+Failures that upstream itself has on the recorded base, one row per entry of
+`tools/dink/baseline.txt`.
+
+| Platform | Kind | Name | Failure |
+|---|---|---|---|
+
+## Merge checklist
+
+1. Fetch the SDK's upstream and push it to `crossdink-freeink-sdk`, so every
+   commit the new upstream tip can pin exists there.
+2. Fetch upstream. If the update is not a fast-forward, reset the `upstream`
+   mirror branch to the new tip; never merge into the mirror.
+3. Merge the new tip into a `merge/upstream-<date>` branch, never directly
+   into `main`.
+4. Before pushing the merge branch, list the workflow files the new tip adds;
+   if there are any, register and disable them before any pull request exists.
+5. Update the recorded base, re-run the baseline measurement on the new base
+   and prune entries that now pass, run both gates, and merge into `main` only
+   when both are green. A merge that has reached `main` is never reverted
+   there; a bad merge is fixed forward.

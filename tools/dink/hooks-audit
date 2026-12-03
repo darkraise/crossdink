@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Audit the fork against the upstream base recorded in docs/upstream-hooks.md.
+
+An upstream path may differ from the base only when the record lists it as a
+hook with the right kind, and a path the fork adds must sit under an additive
+root. Only the index is read, never the working tree.
+"""
+
+import argparse
+import re
+import subprocess
+import sys
+
+RECORD = "docs/upstream-hooks.md"
+ABSENT = "000000"
+
+
+def git(repo: str, *arguments: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", "-C", repo, *arguments], capture_output=True, text=True, encoding="utf-8"
+    )
+
+
+def sections(text: str) -> dict[str, list[str]]:
+    found: dict[str, list[str]] = {}
+    current = None
+    for line in text.splitlines():
+        if line.startswith("## "):
+            current = line[3:].strip()
+            found[current] = []
+        elif current is not None:
+            found[current].append(line)
+    return found
+
+
+def parse_record(text: str) -> tuple[str | None, list[str], dict[str, str]]:
+    parts = sections(text)
+
+    base = None
+    for line in parts.get("Base", []):
+        match = re.fullmatch(r"upstream:\s*(.*)", line.strip())
+        if match:
+            base = match.group(1).strip()
+            break
+
+    roots = []
+    for line in parts.get("Additive roots", []):
+        match = re.match(r"\s*[-*]\s+`([^`]+)`", line)
+        if match:
+            roots.append(match.group(1))
+
+    hooks = {}
+    for line in parts.get("Hooks", []):
+        line = line.strip()
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip().strip("`") for cell in line.strip("|").split("|")]
+        if len(cells) < 2 or cells[0] == "Path" or not cells[0].strip("-: "):
+            continue
+        hooks[cells[0]] = cells[1]
+    return base, roots, hooks
+
+
+def component_matches(pattern: str, component: str) -> bool:
+    expression = "[^/]*".join(re.escape(piece) for piece in pattern.split("*"))
+    return re.fullmatch(expression, component) is not None
+
+
+def under_a_root(path: str, roots: list[str]) -> bool:
+    parts = path.split("/")
+    for root in roots:
+        wanted = root.rstrip("/").split("/")
+        depth_fits = len(parts) > len(wanted) if root.endswith("/") else len(parts) == len(wanted)
+        if depth_fits and all(component_matches(w, p) for w, p in zip(wanted, parts)):
+            return True
+    return False
+
+
+def base_problem(repo: str, base: str | None) -> str | None:
+    if base is None:
+        return "the record has no upstream: line"
+    if not re.fullmatch(r"[0-9a-f]{40}", base):
+        return f"upstream is not forty hex digits: {base}"
+    if git(repo, "cat-file", "-e", base + "^{commit}").returncode != 0:
+        return f"{base} is not a commit in this repository"
+    if git(repo, "merge-base", "--is-ancestor", base, "HEAD").returncode != 0:
+        return f"{base} is not an ancestor of HEAD"
+    return None
+
+
+def audit(repo: str, base: str, roots: list[str], hooks: dict[str, str]) -> list[str]:
+    listing = git(repo, "ls-files", "-s", "-z")
+    diff = git(repo, "diff", "--cached", "--raw", "--no-renames", "-z", base)
+    for result in (listing, diff):
+        if result.returncode != 0:
+            sys.exit(f"hooks-audit: git failed: {result.stderr.strip()}")
+
+    indexed = {entry.split("\t", 1)[1] for entry in listing.stdout.split("\0") if entry}
+    fields = diff.stdout.split("\0")
+    problems = []
+    differing = set()
+    for meta, path in zip(fields[0::2], fields[1::2]):
+        old_mode, new_mode = meta.lstrip(":").split()[:2]
+        if old_mode == ABSENT:
+            if not under_a_root(path, roots):
+                problems.append(f"outside-roots: {path}")
+            continue
+        differing.add(path)
+        if path not in indexed:
+            kind = "deleted"
+        elif old_mode != new_mode:
+            kind = "type"
+        else:
+            kind = "content"
+        listed = hooks.get(path)
+        if listed is None:
+            problems.append(f"{'unlisted-delete' if kind == 'deleted' else 'unlisted-change'}: {path}")
+        elif listed != kind:
+            problems.append(f"kind-mismatch: {path}")
+    problems += [f"stale-hook: {path}" for path in hooks if path not in differing]
+    return problems
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--repo", default=".", metavar="DIR")
+    parser.add_argument("--record", metavar="FILE", help=f"read this file instead of the index's {RECORD}")
+    options = parser.parse_args()
+
+    if options.record:
+        with open(options.record, encoding="utf-8") as handle:
+            text = handle.read()
+    else:
+        shown = git(options.repo, "show", f":{RECORD}")
+        if shown.returncode != 0:
+            print(f"hooks-audit: bad-base: {RECORD} is not in the index")
+            return 1
+        text = shown.stdout
+
+    base, roots, hooks = parse_record(text)
+    problem = base_problem(options.repo, base)
+    if problem:
+        print(f"hooks-audit: bad-base: {problem}")
+        return 1
+
+    problems = audit(options.repo, base, roots, hooks)
+    for problem in problems:
+        print(f"hooks-audit: {problem}")
+    if problems:
+        return 1
+    print(f"hooks-audit: ok ({len(hooks)} hooks, base {base[:7]})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
