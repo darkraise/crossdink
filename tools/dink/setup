@@ -434,8 +434,10 @@ install_submodule() {
 
 install_all() {
   local step
-  for step in "host_tools_$DINK_PLATFORM" venv requirements platform_packages penv_pin \
-    git_settings submodule; do
+  # The project's libraries are symbolic links into the SDK submodule, so it
+  # must be checked out before PlatformIO installs them.
+  for step in "host_tools_$DINK_PLATFORM" venv requirements git_settings submodule \
+    platform_packages penv_pin; do
     "install_$step" || note "install step $step failed"
   done
 }
