@@ -1,7 +1,7 @@
 # Crossdink — product design
 
 **Date:** 2026-12-03
-**Status:** proposed, awaiting owner approval
+**Status:** approved by the owner on 2026-12-03. Asked "Do you approve the spec and roadmap, or what should change?", the owner answered "1. Yes"
 **Device:** Metalio E-Ink 4 Plus (one unit, the owner's)
 
 ## 1. Problem
