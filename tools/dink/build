@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Build the Plus firmware and leave build/dink/firmware/ holding the four
+# flash images and manifest.json. Any exit 1 leaves no manifest.json.
+# Nothing here writes to a device.
+
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/env.sh" || exit 1
+cd "$DINK_ROOT" || exit 1
+
+PIO_ENV=metalio_eink4_plus
+OUT=build/dink/firmware
+LOGS=build/dink/logs
+BUILD_DIR=".pio/build/$PIO_ENV"
+
+rm -f "$OUT/manifest.json"
+
+if [ -e platformio.local.ini ]; then
+  echo "build: platformio.local.ini is present; remove it or move the override under tools/dink/"
+  exit 1
+fi
+
+mkdir -p "$LOGS"
+if ! bash "$DINK_ROOT/tools/dink/setup" --check >"$LOGS/setup.log" 2>&1; then
+  cat "$LOGS/setup.log"
+  echo "run tools/dink/setup"
+  exit 1
+fi
+
+rm -rf "$OUT"
+mkdir -p "$OUT"
+# A stale image must never pass for this build's output.
+rm -f "$BUILD_DIR/bootloader.bin" "$BUILD_DIR/partitions.bin" "$BUILD_DIR/firmware.bin" \
+  "$BUILD_DIR/firmware.factory.bin"
+
+# Upstream sets build_cache_dir. An image restored from that cache skips its
+# post-action, which is what writes firmware.factory.bin, so SCons must rebuild
+# the deleted images instead of restoring them.
+export SCONSFLAGS="${SCONSFLAGS:+$SCONSFLAGS }--cache-disable"
+
+if ! dink_pio run -e "$PIO_ENV" >"$LOGS/build.log" 2>&1; then
+  echo "build: FAILED — see $LOGS/build.log"
+  exit 1
+fi
+if ! dink_pio project metadata -e "$PIO_ENV" --json-output >"$LOGS/metadata.json" 2>"$LOGS/metadata.err"; then
+  echo "build: FAILED — pio project metadata, see $LOGS/metadata.err"
+  exit 1
+fi
+if ! dink_pio project config --json-output >"$LOGS/project-config.json" 2>"$LOGS/project-config.err"; then
+  echo "build: FAILED — pio project config, see $LOGS/project-config.err"
+  exit 1
+fi
+
+core="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}"
+if [ "$DINK_PLATFORM" = windows ]; then core=$(cygpath -m "$core"); fi
+
+python "$DINK_ROOT/tools/dink/flashset.py" --metadata "$LOGS/metadata.json" \
+  --config "$LOGS/project-config.json" --core-dir "$core" --setup-log "$LOGS/setup.log" || exit 1
+echo "build: ok — $OUT/manifest.json"
