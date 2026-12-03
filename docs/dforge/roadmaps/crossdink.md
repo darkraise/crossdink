@@ -6,7 +6,7 @@
 
 | M | Name | Exit criteria | Register | State | Note |
 |---|---|---|---|---|---|
-| M0 | Discovery | brief, users, non-goals and requirement list approved | docs/dforge/registers/2026-12-03-m0-discovery.md | open | - |
+| M0 | Discovery | brief, users, non-goals and requirement list approved | docs/dforge/registers/2026-12-03-m0-discovery.md | closed | audit 2026-12-03 3ea0835: 7 MET, 0 deferred |
 | M1 | Foundations and design | state boards approved, simulator renders them, base firmware runs on the device from a clean build, backup and restore proven, baselines recorded and targets confirmed, gates green | docs/dforge/registers/2026-12-03-m1-foundations.md | open | - |
 | M2 | Daily reader | owner switches from CrossPink: S1-S9 and S11 met on the device, every UI contract item proven | docs/dforge/registers/2026-12-03-m2-daily-reader.md | open | - |
 | M3 | Connected | books arrive wirelessly, progress syncs, Stats tab live | docs/dforge/registers/2026-12-03-m3-connected.md | open | - |
