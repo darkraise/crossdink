@@ -23,8 +23,9 @@ env:
   SDK_HTTPS: https://github.com/${{ github.repository_owner }}/crossdink-freeink-sdk
   SDK_SSH: git@github.com:${{ github.repository_owner }}/crossdink-freeink-sdk
 
-# The first six steps of check, build and baseline are one preamble, repeated
-# because a shared local action would have to live outside the additive roots.
+# The first six steps of check, build and baseline are one preamble. Each step
+# is anchored where it first appears and repeated by alias, because a shared
+# local action would have to live outside the additive roots.
 
 jobs:
   changes:
@@ -33,7 +34,8 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -51,7 +53,7 @@ jobs:
             push) range="$PUSH_BEFORE..$PUSH_AFTER" ;;
             *) range="" ;;
           esac
-          if [ -n "$range" ] && paths=$(git diff --name-only "$range"); then
+          if [ -n "$range" ] && paths=$(git diff --no-renames --name-only "$range"); then
             if ! printf '%s\n' "$paths" | grep -q -v -E '^(docs/|\.dforge/)'; then
               code=false
             fi
@@ -62,11 +64,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Reach the SDK fork over SSH
+      - *checkout
+      - &sdk_ssh
+        name: Reach the SDK fork over SSH
         env:
           SDK_DEPLOY_KEY: ${{ secrets.SDK_DEPLOY_KEY }}
         run: |
@@ -76,18 +76,22 @@ jobs:
           mkdir -p ~/.ssh
           echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >>~/.ssh/known_hosts
           git config --global url."$SDK_SSH".insteadOf "$SDK_HTTPS"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - &python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - &cache_platformio
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.platformio
           key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'tools/dink/requirements.txt', 'tools/dink/platform-packages.txt') }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - &cache_googletest
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/test/_deps/googletest-src
           key: googletest-${{ runner.os }}-${{ hashFiles('test/CMakeLists.txt') }}
-      - run: bash tools/dink/setup
+      - &setup
+        run: bash tools/dink/setup
       - run: bash tools/dink/check
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -101,32 +105,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Reach the SDK fork over SSH
-        env:
-          SDK_DEPLOY_KEY: ${{ secrets.SDK_DEPLOY_KEY }}
-        run: |
-          eval "$(ssh-agent -s)" >/dev/null
-          ssh-add -q - <<<"$SDK_DEPLOY_KEY"
-          echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >>"$GITHUB_ENV"
-          mkdir -p ~/.ssh
-          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >>~/.ssh/known_hosts
-          git config --global url."$SDK_SSH".insteadOf "$SDK_HTTPS"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.platformio
-          key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'tools/dink/requirements.txt', 'tools/dink/platform-packages.txt') }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/test/_deps/googletest-src
-          key: googletest-${{ runner.os }}-${{ hashFiles('test/CMakeLists.txt') }}
-      - run: bash tools/dink/setup
+      - *checkout
+      - *sdk_ssh
+      - *python
+      - *cache_platformio
+      - *cache_googletest
+      - *setup
       - run: bash tools/dink/build
       - if: failure()
         run: ls -la .pio/build/metalio_eink4_plus >build/dink/logs/build-dir.txt 2>&1 || true
@@ -148,32 +132,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Reach the SDK fork over SSH
-        env:
-          SDK_DEPLOY_KEY: ${{ secrets.SDK_DEPLOY_KEY }}
-        run: |
-          eval "$(ssh-agent -s)" >/dev/null
-          ssh-add -q - <<<"$SDK_DEPLOY_KEY"
-          echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >>"$GITHUB_ENV"
-          mkdir -p ~/.ssh
-          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >>~/.ssh/known_hosts
-          git config --global url."$SDK_SSH".insteadOf "$SDK_HTTPS"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.platformio
-          key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'tools/dink/requirements.txt', 'tools/dink/platform-packages.txt') }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/test/_deps/googletest-src
-          key: googletest-${{ runner.os }}-${{ hashFiles('test/CMakeLists.txt') }}
-      - run: bash tools/dink/setup
+      - *checkout
+      - *sdk_ssh
+      - *python
+      - *cache_platformio
+      - *cache_googletest
+      - *setup
       - name: Measure the untouched upstream base
         run: |
           base=$(sed -n 's/^upstream: \([0-9a-f]\{40\}\)$/\1/p' docs/upstream-hooks.md)
