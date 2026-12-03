@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Copy the pinned toolchain to a folder outside the repository, so the build
+# can be reproduced when a download source disappears.
+# usage: archive-toolchain <destination>
+
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/env.sh" || exit 1
+cd "$DINK_ROOT" || exit 1
+
+die() {
+  echo "archive-toolchain: $*" >&2
+  exit 1
+}
+
+[ $# -eq 1 ] || die "usage: archive-toolchain <destination>"
+destination=$(realpath -m "$1")
+root=$(realpath -m "$DINK_ROOT")
+case "$destination/" in
+  "$root"/*) die "the destination must be outside the repository" ;;
+esac
+
+REQUIREMENTS=tools/dink/requirements.txt
+PACKAGES=tools/dink/platform-packages.txt
+MANIFEST=build/dink/firmware/manifest.json
+CORE_DIR="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}"
+if [ "$DINK_PLATFORM" = windows ]; then
+  PENV_PY="$CORE_DIR/penv/Scripts/python.exe"
+  SYS_PLATFORM=win32
+else
+  PENV_PY="$CORE_DIR/penv/bin/python"
+  SYS_PLATFORM=linux
+fi
+[ -e "$MANIFEST" ] || die "no $MANIFEST; run tools/dink/build first"
+
+folder="$destination/crossdink-toolchain-$(date +%F)"
+mkdir -p "$folder/platforms" "$folder/packages" "$folder/wheels/venv" "$folder/wheels/penv" || exit 1
+
+# The requirement lines that apply to this platform, markers removed.
+requirement_lines() {
+  tr -d '\r' <"$1" | awk -v platform="$SYS_PLATFORM" '
+    {
+      marker = ""
+      cut = index($0, ";")
+      if (cut) { marker = substr($0, cut + 1); $0 = substr($0, 1, cut - 1) }
+      gsub(/[ \t"\047]/, "", marker)
+      if (marker ~ /^sys_platform==/ && marker != "sys_platform==" platform) next
+      sub(/[ \t]+$/, "")
+      if ($0 != "" && $0 !~ /^#/) print
+    }'
+}
+
+distribution_names() {
+  sed -E 's/( @ |==).*$//' | tr 'A-Z' 'a-z' | sed -E 's/[-_.]+/_/g'
+}
+
+# A wheel for every line of a requirements file; a source archive is built into one.
+collect_wheels() {
+  local lines=$1 target=$2 archive
+  pip download --no-deps -d "$target" -r "$lines" || die "pip download failed for $lines"
+  for archive in "$target"/*.tar.gz "$target"/*.zip; do
+    [ -e "$archive" ] || continue
+    pip wheel --no-deps -w "$target" "$archive" || die "pip wheel failed for $archive"
+    rm -f "$archive"
+  done
+}
+
+missing_wheels() {
+  local lines=$1 target=$2 name
+  distribution_names <"$lines" | while IFS= read -r name; do
+    ls "$target" | tr 'A-Z' 'a-z' | sed -E 's/[-_.]+/_/g' | grep -q "^${name}_[0-9]" || echo "$name"
+  done
+}
+
+cp -R "$CORE_DIR"/platforms/. "$folder/platforms/" || die "copying the platform folder failed"
+
+package_names=$(tr -d '\r' <"$PACKAGES" | sed -E 's/ @ .*$//' | grep -E '^(framework|tool|toolchain|contrib)-')
+missing=""
+for name in $package_names; do
+  # Judged by the source: a same-day retry finds the earlier run's copy in $folder.
+  if [ -d "$CORE_DIR/packages/$name" ]; then
+    cp -R "$CORE_DIR/packages/$name" "$folder/packages/" || die "copying the package $name failed"
+  else
+    missing="$missing $name"
+  fi
+done
+[ -z "$missing" ] || die "missing platform packages:$missing"
+package_count=$(wc -w <<<"$package_names")
+
+requirement_lines "$REQUIREMENTS" >"$folder/wheels/venv-requirements.txt"
+collect_wheels "$folder/wheels/venv-requirements.txt" "$folder/wheels/venv"
+
+# The penv's pioarduino is not on the index: take it from the tagged archive requirements.txt pins.
+core_url=$(grep -i '^pioarduino @ ' "$folder/wheels/venv-requirements.txt")
+uv pip freeze --python "$PENV_PY" | tr -d '\r' >"$folder/wheels/penv-freeze.txt" || die "uv pip freeze failed"
+[ -s "$folder/wheels/penv-freeze.txt" ] || die "the penv freeze is empty"
+awk -v core="$core_url" 'tolower($0) ~ /^pioarduino==/ && core != "" { print core; next } { print }' \
+  "$folder/wheels/penv-freeze.txt" >"$folder/wheels/penv-requirements.txt"
+collect_wheels "$folder/wheels/penv-requirements.txt" "$folder/wheels/penv"
+
+# The freeze gives an editable install (the penv's esptool) as a path, not a
+# name; the list form names every distribution.
+cp "$folder/wheels/venv-requirements.txt" "$folder/wheels/venv-names.txt"
+uv pip list --format=freeze --python "$PENV_PY" | tr -d '\r' >"$folder/wheels/penv-names.txt" ||
+  die "uv pip list failed"
+[ -s "$folder/wheels/penv-names.txt" ] || die "the penv list is empty"
+
+for environment in venv penv; do
+  missing=$(missing_wheels "$folder/wheels/$environment-names.txt" "$folder/wheels/$environment")
+  [ -z "$missing" ] || die "missing $environment wheels: $(tr '\n' ' ' <<<"$missing")"
+done
+venv_count=$(grep -c . "$folder/wheels/venv-requirements.txt")
+penv_count=$(grep -c . "$folder/wheels/penv-requirements.txt")
+
+python - "$MANIFEST" "$folder/toolchain.json" <<'EOF' || die "copying the manifest values failed"
+import json, sys
+manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+with open(sys.argv[2], "w", encoding="utf-8", newline="\n") as handle:
+    json.dump({"platform": manifest["platform"], "tools": manifest["tools"]}, handle, indent=2)
+    handle.write("\n")
+EOF
+
+echo "archive-toolchain: folder $folder"
+echo "archive-toolchain: size $(du -sh "$folder" | cut -f1)"
+echo "archive-toolchain: wheels $venv_count venv, $penv_count penv"
+echo "archive-toolchain: platform packages $package_count"

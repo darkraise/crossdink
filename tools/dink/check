@@ -1,0 +1,376 @@
+#!/usr/bin/env bash
+# Run the project's checks in order, stopping at the first failure:
+# tools, format, static, host-tests, audit, script-tests.
+# usage: check [--measure --tree DIR --report FILE]
+# --measure runs format, static, host-tests and a firmware build against
+# another tree, applies no baseline, never stops, and writes a report.
+# Nothing here writes to a device.
+
+set -u
+
+usage() {
+  echo "usage: check [--measure --tree DIR --report FILE]" >&2
+  exit 1
+}
+
+absolute() {
+  case "$1" in
+    /* | [A-Za-z]:*) printf '%s\n' "$1" ;;
+    *) printf '%s\n' "$PWD/$1" ;;
+  esac
+}
+
+measure=0
+tree=""
+report=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --measure) measure=1 ;;
+    --tree)
+      [ $# -ge 2 ] || usage
+      tree=$(absolute "$2")
+      shift
+      ;;
+    --report)
+      [ $# -ge 2 ] || usage
+      report=$(absolute "$2")
+      shift
+      ;;
+    *) usage ;;
+  esac
+  shift
+done
+if [ "$measure" = 1 ]; then
+  { [ -n "$tree" ] && [ -n "$report" ]; } || usage
+elif [ -n "$tree$report" ]; then
+  usage
+fi
+
+source "$(dirname "${BASH_SOURCE[0]}")/env.sh" || exit 1
+cd "$DINK_ROOT" || exit 1
+
+PIO_ENV=metalio_eink4_plus
+LOGS=build/dink/logs
+# On this pin `pio check --flags` replaces the configured check_flags
+# (docs/dink/baseline/2026-12-windows.md, check-flags-mode).
+: "${DINK_CHECK_FLAGS_MODE:=replace}"
+# A run must leave `git status` as it found it.
+export PYTHONDONTWRITEBYTECODE=1
+
+TREE=$DINK_ROOT
+WORK=$LOGS
+APPLY_BASELINE=1
+
+# dink_pio turns off Git Bash's path conversion, so pio needs the Windows form.
+pio_path() {
+  if [ "$DINK_PLATFORM" = windows ]; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
+}
+
+baseline_names() {
+  [ "$APPLY_BASELINE" = 1 ] || return 0
+  python "$DINK_ROOT/tools/dink/baseline.py" list --platform "$DINK_PLATFORM" --kind "$1" | tr -d '\r'
+}
+
+step_tools() {
+  bash "$DINK_ROOT/tools/dink/setup" --check
+}
+
+step_format() {
+  local listed="$DINK_ROOT/$WORK/listed-format.txt"
+  baseline_names format-file >"$listed"
+  local files="$DINK_ROOT/$WORK/format-files.bin"
+  cd "$TREE" || return 1
+  # Its own statement, so a failing git fails the step, and NUL-separated,
+  # so a non-ASCII name arrives unquoted.
+  git ls-files -z --cached --others --exclude-standard >"$files" || return 1
+  grep -z -E '\.(c|cpp|h|hpp)$' <"$files" |
+    grep -z -v -E '^(lib/EpdFont/builtinFonts/|lib/Epub/Epub/hyphenation/generated/|lib/uzlib/|lib/miniz/third_party/)' |
+    grep -z -v -x -F -f "$listed" |
+    xargs -r -0 clang-format --dry-run -Werror
+}
+
+JOIN_CHECK_FLAGS='
+import json, sys
+text = sys.stdin.read()
+start = text.find("[")
+sections = dict((name, dict(options)) for name, options in json.loads(text[start:]))
+value = sections.get("env:" + sys.argv[1], {}).get("check_flags")
+if value is None:
+    sys.exit("check: the project configuration has no check_flags for env:" + sys.argv[1])
+print(" ".join(" ".join([value] if isinstance(value, str) else value).split()))
+'
+
+step_static() {
+  local project=() flags=() configured="" suppressions="" file
+  [ "$TREE" = "$DINK_ROOT" ] || project=(-d "$(pio_path "$TREE")")
+  while IFS= read -r file; do
+    [ -z "$file" ] || suppressions="$suppressions --suppress=*:$file"
+  done < <(baseline_names cppcheck-file)
+  if [ "$DINK_CHECK_FLAGS_MODE" = replace ]; then
+    dink_pio project config "${project[@]}" --json-output >"$WORK/check-config.json" || return 1
+    configured=$(python -c "$JOIN_CHECK_FLAGS" "$PIO_ENV" <"$WORK/check-config.json") || return 1
+    configured=${configured//$'\r'/}
+    suppressions="$configured$suppressions"
+  fi
+  suppressions=${suppressions# }
+  [ -z "$suppressions" ] || flags=(--flags "$suppressions")
+  dink_pio check -e "$PIO_ENV" "${project[@]}" \
+    --fail-on-defect low --fail-on-defect medium --fail-on-defect high "${flags[@]}"
+}
+
+step_host_tests() {
+  local build="$TREE/build/test" interpreter built=0 exclude=() output
+  # Three upstream Python tests fail only under code page 1252.
+  export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
+  # Otherwise CMake picks the newest system Python, outside the 3.13 pin.
+  interpreter=$(python -c "import sys; print(sys.executable)" | tr -d '\r' | tr '\\' '/')
+  cmake -S "$TREE/test" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    "-DPython3_EXECUTABLE=$interpreter" || return 1
+  ninja -C "$build" -t targets all >"$WORK/ninja-targets.txt" || return 1
+  # Judged per executable below; the exit code only says that something failed.
+  cmake --build "$build" -- -k 0 || built=$?
+  # A failed compile leaves the executable of an earlier build on disk, so
+  # after a failed build each executable is asked whether it is up to date.
+  : >"$WORK/stale-executables.txt"
+  if [ "$built" != 0 ]; then
+    while IFS= read -r output; do
+      ninja -C "$build" -n "$output" | grep -q 'no work to do' || printf '%s\n' "$output" >>"$WORK/stale-executables.txt"
+    done < <(tr -d '\r' <"$WORK/ninja-targets.txt" | sed -n -E 's/^(.*): [^ ]*EXECUTABLE_LINKER[^ ]*$/\1/p' | grep -v '\.cmake$')
+  fi
+  # `ctest --test-dir` needs CMake 3.20; setup accepts 3.16.
+  (cd "$build" && ctest --show-only=json-v1) >"$WORK/ctest.json" || return 1
+  baseline_names build-target >"$WORK/listed-targets.txt"
+  baseline_names test >"$WORK/listed-tests.txt"
+  python - "$build" "$WORK" "$APPLY_BASELINE" "$built" <<'EOF' || return 1
+import json, os, re, sys
+from pathlib import Path
+
+build, work, apply_baseline = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3] == "1"
+build_failed = sys.argv[4] != "0"
+
+
+def lines(name):
+    return [line.strip() for line in (work / name).read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def key(path):
+    return os.path.normcase(os.path.abspath(path))
+
+
+# The linker rule also names each executable's generated *_tests.cmake file.
+executables = {}
+for line in lines("ninja-targets.txt"):
+    output, _, rule = line.rpartition(": ")
+    if "EXECUTABLE_LINKER" in rule and not output.endswith(".cmake"):
+        executables[re.sub(r"\.exe$", "", os.path.basename(output))] = build / output
+by_path = {key(path): name for name, path in executables.items()}
+
+text = (work / "ctest.json").read_text(encoding="utf-8")
+tests = json.loads(text[text.find("{"):]).get("tests", [])
+# A crash in the post-link test discovery fails the link step but leaves the
+# executable on disk; CMake then registers <name>_NOT_BUILT in place of its tests.
+placeholders = {test["name"][: -len("_NOT_BUILT")] for test in tests if test["name"].endswith("_NOT_BUILT")}
+stale = {re.sub(r"\.exe$", "", os.path.basename(output)) for output in lines("stale-executables.txt")}
+failed = sorted(
+    name for name, path in executables.items() if not path.is_file() or name in placeholders or name in stale
+)
+excluded = set(lines("listed-tests.txt"))
+owners = {}
+for test in tests:
+    name, command = test["name"], test.get("command") or [None]
+    owner = by_path.get(key(command[0])) if command[0] else None
+    if owner is None and name.endswith("_NOT_BUILT"):
+        owner = name[: -len("_NOT_BUILT")]
+    if owner is not None:
+        owners[name] = owner
+    if apply_baseline and owner in failed:
+        excluded.add(name)
+
+
+def inside_build(path):
+    try:
+        relative = os.path.relpath(path, build).replace(os.sep, "/")
+    except ValueError:
+        return None
+    return None if relative == ".." or relative.startswith("../") else relative
+
+
+def write(name, values):
+    with open(work / name, "w", encoding="utf-8", newline="\n") as handle:
+        handle.writelines(value + "\n" for value in values)
+
+
+write("targets.txt", sorted(executables))
+write("tests.txt", sorted(test["name"] for test in tests))
+# The audit step maps a baseline entry to its source directory through these.
+write("target-paths.txt", sorted(
+    f"{name} {inside_build(path)}" for name, path in executables.items() if inside_build(path) is not None
+))
+write("test-owners.txt", sorted(f"{name} {owner}" for name, owner in owners.items()))
+write("failed-executables.txt", failed)
+pattern = "^(" + "|".join(re.escape(name) for name in sorted(excluded)) + ")$"
+write("ctest-exclude.txt", [pattern] if excluded and apply_baseline else [])
+
+unlisted = sorted(set(failed) - set(lines("listed-targets.txt")))
+for name in failed:
+    print(f"host-tests: executable not built: {name}")
+if build_failed and not failed:
+    print("host-tests: the build failed, yet every executable was built; see the build output above")
+    sys.exit(1)
+if apply_baseline and unlisted:
+    print("host-tests: not in the baseline: " + ", ".join(unlisted))
+    sys.exit(1)
+EOF
+  [ ! -s "$WORK/ctest-exclude.txt" ] || exclude=(-E "$(tr -d '\r\n' <"$WORK/ctest-exclude.txt")")
+  (cd "$build" && ctest --output-on-failure -j 8 "${exclude[@]}")
+}
+
+audit_fail() {
+  echo "audit: $*"
+  return 1
+}
+
+step_audit() {
+  local owner expected url commit
+  python tools/dink/baseline.py validate --record docs/upstream-hooks.md --platform "$DINK_PLATFORM" \
+    --targets "$LOGS/targets.txt" --tests "$LOGS/tests.txt" \
+    --target-paths "$LOGS/target-paths.txt" --test-owners "$LOGS/test-owners.txt" || return 1
+  python tools/dink/hooks-audit || return 1
+
+  # git config, never `git remote get-url`: that one applies insteadOf rewrites.
+  owner=$(git config --get remote.origin.url | tr -d '\r' | sed -nE 's#^.*github\.com[:/]([^/]+)/.*$#\1#p')
+  [ -n "$owner" ] || audit_fail "remote.origin.url names no GitHub owner" || return 1
+  expected="https://github.com/$owner/crossdink-freeink-sdk.git"
+  url=$(git config -f .gitmodules --get submodule.freeink-sdk.url | tr -d '\r')
+  [ "$url" = "$expected" ] || audit_fail ".gitmodules names $url, expected $expected" || return 1
+  url=$(git -C freeink-sdk config --get remote.origin.url | tr -d '\r')
+  [ "$url" = "$expected" ] || audit_fail "the submodule's origin is $url, expected $expected" || return 1
+
+  git -C freeink-sdk fetch --prune origin || audit_fail "fetching the submodule's origin failed" || return 1
+  commit=$(git ls-files -s freeink-sdk | tr -d '\r' | cut -d' ' -f2)
+  [ -n "$commit" ] || audit_fail "the index has no freeink-sdk gitlink" || return 1
+  [ -n "$(git -C freeink-sdk for-each-ref --contains "$commit" refs/remotes/origin/)" ] ||
+    audit_fail "the submodule commit $commit is on no origin ref" || return 1
+}
+
+step_script_tests() {
+  python -m unittest discover -s "${DINK_TESTS_DIR:-$DINK_ROOT/tools/dink/tests}" -t "$DINK_ROOT"
+}
+
+step_build() {
+  dink_pio run -e "$PIO_ENV" -d "$(pio_path "$TREE")"
+}
+
+run_step() {
+  local name=$1
+  shift
+  if ("$@") >"$LOGS/$name.log" 2>&1; then
+    echo "check: $name ok"
+    return 0
+  fi
+  echo "check: $name FAILED — see $LOGS/$name.log"
+  return 1
+}
+
+measure_step() {
+  local name=$1 result=pass start
+  shift
+  start=$(date +%s)
+  ("$@") >"$WORK/$name.log" 2>&1 || result=fail
+  printf '%s\t%s\t%s\n' "$name" "$result" "$(($(date +%s) - start))" >>"$WORK/steps.tsv"
+  echo "check: measured $name: $result"
+}
+
+mkdir -p "$LOGS"
+
+if [ "$measure" = 0 ]; then
+  if ! run_step tools step_tools; then
+    echo "run tools/dink/setup"
+    exit 1
+  fi
+  run_step format step_format || exit 1
+  run_step static step_static || exit 1
+  run_step host-tests step_host_tests || exit 1
+  run_step audit step_audit || exit 1
+  run_step script-tests step_script_tests || exit 1
+  exit 0
+fi
+
+TREE=$tree
+WORK=$LOGS/measure
+APPLY_BASELINE=0
+rm -rf "$WORK"
+mkdir -p "$WORK" "$(dirname "$report")" || exit 1
+measure_step format step_format
+measure_step static step_static
+measure_step host-tests step_host_tests
+measure_step build step_build
+
+python - "$WORK" "$TREE" "$report" "$DINK_PLATFORM" "$PIO_ENV" <<'EOF' || exit 1
+import datetime, re, sys
+from pathlib import Path
+
+work, tree, report, platform, pio_env = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
+COMMANDS = {
+    "format": "`clang-format --dry-run -Werror` over `git ls-files --cached --others --exclude-standard`, "
+              "filtered as `bin/clang-format-fix` filters",
+    "static": f"`pio check -e {pio_env} --fail-on-defect low --fail-on-defect medium --fail-on-defect high`, "
+              "configured flags, no suppression entries",
+    "host-tests": "`cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE=<python>`, "
+                  "`cmake --build build/test -- -k 0`, `ctest --output-on-failure -j 8` in `build/test`",
+    "build": f"`pio run -e {pio_env}`",
+}
+
+
+def text(name):
+    path = work / name
+    return path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+
+
+def relative(path):
+    path = path.replace("\\", "/")
+    for prefix in (tree.replace("\\", "/"), str(Path(tree).resolve()).replace("\\", "/")):
+        if path.lower().startswith(prefix.lower() + "/"):
+            return path[len(prefix) + 1:]
+    return path
+
+
+unformatted = []
+for match in re.finditer(
+    r"^(.+?):\d+:\d+: error: .*\[-Wclang-format-violations\]", text("format.log").replace("\r", ""), re.MULTILINE
+):
+    if relative(match.group(1)) not in unformatted:
+        unformatted.append(relative(match.group(1)))
+defects = [
+    (relative(match.group(1)), match.group(2))
+    for match in re.finditer(r"^(.+?):\d+: \[(?:low|medium|high):[^\]]*\] (.*)$", text("static.log"), re.MULTILINE)
+]
+failed = text("failed-executables.txt").split()
+failing = []
+for match in re.finditer(r"^\s*\d+ - (.+?) \([^()]*\)\s*$", text("host-tests.log"), re.MULTILINE):
+    if not match.group(1).endswith("_NOT_BUILT") and match.group(1) not in failing:
+        failing.append(match.group(1))
+
+out = [
+    "## Checks on untouched upstream",
+    "",
+    f"Measured by `tools/dink/check --measure` on {datetime.date.today().isoformat()} ({platform}).",
+    "",
+    "| Step | Command | Result | Duration (s) |",
+    "|---|---|---|---|",
+]
+for line in text("steps.tsv").splitlines():
+    name, result, seconds = line.split("\t")
+    out.append(f"| {name} | {COMMANDS[name]} | {result} | {seconds} |")
+out += ["", "### Format", "", f"Files with violations ({len(unformatted)}):", ""]
+out += [f"- `{path}`" for path in unformatted]
+out += ["", "### Static analysis", "", f"cppcheck defect count: **{len(defects)}**", ""]
+out += [f"- `{path}`: {message}" for path, message in defects] + ([""] if defects else [])
+out += ["### Host tests", "", f"Executables that failed to build ({len(failed)}):", ""]
+out += [f"- `{name}`" for name in failed] + ([""] if failed else [])
+out += [f"Failing tests ({len(failing)}):", ""]
+out += [f"- `{name}`" for name in failing]
+with open(report, "w", encoding="utf-8", newline="\n") as handle:
+    handle.write("\n".join(out).rstrip("\n") + "\n")
+EOF
+echo "check: report written to $report"
