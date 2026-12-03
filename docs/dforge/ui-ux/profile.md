@@ -17,4 +17,7 @@
 - 2026-12-03 — UI chrome is 1-bit black and white; gray is reserved for covers, images and reader text.
 - 2026-12-03 — Lists page, never scroll; no animation.
 - 2026-12-03 — Only Delete book asks for confirmation; other changes use an Undo toast.
+- 2026-12-03 — Epic order: E2 (fork, build, gates) runs before E1, because E1's simulator needs the fork's FreeInkUI and renderer code (owner chose "Do E2 first").
+- 2026-12-03 — E1 opens with a visual direction round: Home rendered at 684x1216 in two or three looks, as e-ink-like images in 16 grays rather than ASCII wireframes, and the owner picks one before the component set is locked (owner: "pick from 2-3 looks, but can you create a eink-like visual instead of ASCII wireframes?").
+- 2026-12-03 — State boards are reviewed as an HTML gallery, one screen at a time as each is ready (owner chose "HTML gallery, screen by screen").
 - 2026-12-03 — State boards are binding: they must show the actual UI rendered from the real components, the implementation must strictly follow them, and the owner reviews every board before its screen is built (owner: "the state boards must show the actual UI that will be implemented, and the implementation after that must strictly follow the UI boards. I will review the UI boards").
