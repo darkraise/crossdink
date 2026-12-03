@@ -13,7 +13,7 @@ import sys
 
 from roots import additive_roots, sections, under_a_root
 
-RECORD ="docs/upstream-hooks.md"
+RECORD = "docs/upstream-hooks.md"
 ABSENT = "000000"
 
 

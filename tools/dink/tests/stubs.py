@@ -19,7 +19,7 @@ from pathlib import Path
 LINUX_COMMANDS = [
     "bash", "sh", "env", "git",
     "awk", "basename", "cat", "chmod", "cp", "cut", "date", "diff", "dirname",
-    "find", "grep", "head", "id", "ls", "mkdir", "mktemp", "mv", "rm", "sed",
+    "find", "grep", "head", "id", "ls", "mkdir", "mktemp", "mv", "rm", "rmdir", "sed",
     "sleep", "sort", "tail", "tee", "touch", "tr", "uname", "wc", "xargs",
 ]
 
