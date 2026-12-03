@@ -35,6 +35,10 @@
   made, the owner answered "Minimal archive in E2 (Recommended)".
 - **Approval, 2026-12-03.** The owner answered "Approve, keep the normal stops" to the
   approval question, which carried the consent wording of 3.1.
+- **CI proof.** Asked how E2 proves its CI when the work merges into `feat/crossdink` and
+  not `main`, the owner answered "Draft pull request now (Recommended)": a draft pull
+  request from `feat/crossdink` to `main` runs both jobs; the push-to-main and
+  manual-dispatch runs are deferred until the programme branch reaches `main`.
 
 Early CI: none
 
@@ -344,11 +348,12 @@ A8. [test, high] `tools/dink/check` exits 0 on the finished branch, on Windows a
 A9. [test, neg, high] `tools/dink/check` exits non-zero and names the failing step and its log file when an untracked C++ file under an additive root is mis-formatted, and when a host test fails.
 A10. [test, neg, confirmed] A check that fails on the untouched upstream commit is excluded only through `tools/dink/baseline.txt`; each entry names one platform and one target, test or file; an entry for Windows does not remove that suite from the Linux run; and `check` fails if an entry names anything under an additive root, has no baseline note, or names a target, test or file that does not exist, and when a note has no entry.
 A11. [test, high] A second run of `tools/dink/setup` installs nothing and exits 0 listing each tool with its version; `tools/dink/setup --check` exits non-zero and names the tool when one is missing or at another version.
-A12. [demo, high] A push to `main` and a manual dispatch each run `dink-ci` with the `check` and `build` jobs green and the firmware folder uploaded as an artifact, and all six upstream workflows show as disabled without ever having run.
+A12. [demo, confirmed] A draft pull request from `feat/crossdink` to `main` runs `dink-ci` with the `check` and `build` jobs green and the firmware folder uploaded as an artifact, and all six upstream workflows show as disabled without ever having run.
 A13. [demo, high] `docs/dforge/gates.md` declares the two gates of 3.7, each with `Command`, `Green`, `Applies` and `Why`, and the running-gates skill runs both to green on the finished branch.
 A14. [test, high] `git ls-files -s CLAUDE.md` reports mode `100644`, and `AGENTS.md` and `.agents/` are identical to the recorded base.
 A15. [demo, high] `docs/upstream-hooks.md` carries the base, the hook list, the additive roots, the baseline notes and the five-step merge checklist of 3.2; `CLAUDE.md` carries the content of 3.8; and `docs/dink/development.md` documents the clone command, setup, build, check and branches.
 A16. [demo, confirmed] After the first green build a dated folder outside the repository holds the platform, its packages, the Python wheels of both environments and the version list, and `docs/dink/development.md` records its path and size.
+A17. deferred — register row 5
 
 A2, A6, A7, A9, A10 and A11 are proven by the `tools/dink/tests/` suite; A5 and A8 by the recorded Windows run and the CI run.
 
