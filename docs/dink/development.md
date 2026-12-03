@@ -30,6 +30,11 @@ Green: one line `setup: <item> <version> ok` per item and exit 0. A line
 `setup: <item> <found> — expected <requirement>` names what is wrong.
 `bash tools/dink/setup --check` verifies without installing anything.
 
+`setup` installs what is missing and removes nothing. When a line reads
+`setup: requirements <package> — expected not installed`, `.venv` holds a
+package `tools/dink/requirements.txt` does not list: delete `.venv` and run
+`setup` again.
+
 ## Build
 
 ```bash

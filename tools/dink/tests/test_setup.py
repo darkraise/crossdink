@@ -40,6 +40,8 @@ PACKAGES = [
     "ArduinoJson @ 7.4.2",
 ]
 
+LIBPCRE = "libpcre.so.3 (libc6,x86-64) => /lib/x86_64-linux-gnu/libpcre.so.3"
+
 REAL_PYTHON = Path(sys.executable).as_posix()
 
 
@@ -65,6 +67,7 @@ def base_stubs() -> dict[str, str]:
         ),
         "ninja": "echo 1.12.1",
         "g++": 'if [ "${1:-}" = -dumpfullversion ]; then echo 13.3.0; fi',
+        "ldconfig": f'echo "{LIBPCRE}"',
     }
 
 
@@ -204,6 +207,85 @@ class SetupCheckTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertRegex(result.stdout, r"(?m)^setup: submodule \S+ — expected ")
 
+    def test_check_rejects_a_nested_submodule_off_its_pin(self):
+        fixture = Fixture(self)
+        nested = fixture.sdk / "nested"
+        subprocess.run(["git", "init", "-q", str(nested)], check=True, capture_output=True)
+        for name in ("one", "two"):
+            write(nested / name, [name])
+            git(nested, "add", name)
+            git(nested, "commit", "-q", "-m", name)
+        write(fixture.sdk / ".gitmodules", ['[submodule "nested"]', "\tpath = nested", "\turl = ./nested"])
+        git(fixture.sdk, "add", ".gitmodules", "nested")
+        git(fixture.sdk, "commit", "-q", "-m", "nested")
+        git(fixture.sdk, "submodule", "init")
+        pin = git(fixture.sdk, "rev-parse", "HEAD")
+        git(fixture.root, "update-index", "--cacheinfo", f"160000,{pin},freeink-sdk")
+
+        result = fixture.setup("--check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"setup: submodule {pin[:7]} ok", result.stdout.splitlines())
+
+        git(nested, "checkout", "-q", "HEAD~1")
+        result = fixture.setup("--check")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("setup: submodule freeink-sdk/nested — expected the commit freeink-sdk pins",
+                      result.stdout.splitlines())
+
+    def test_check_rejects_a_tracked_file_checked_out_with_crlf(self):
+        fixture = Fixture(self)
+        with open(fixture.root / "tools/dink/platform-packages.txt", "w", encoding="utf-8", newline="") as handle:
+            handle.write("".join(line + "\r\n" for line in PACKAGES))
+        result = fixture.setup("--check")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("setup: line-endings 1-crlf-files — expected no tracked file checked out with CRLF",
+                      result.stdout.splitlines())
+        self.assertEqual(len(ok_lines(result.stdout, "platform-packages")), 1)
+
+    def test_check_names_each_failing_item(self):
+        def stub(name: str, body: str) -> dict:
+            return {"stub_bodies": {**base_stubs(), name: body}}
+
+        def without(name: str) -> dict:
+            return {"stub_bodies": {key: body for key, body in base_stubs().items() if key != name}}
+
+        base = base_stubs()
+        cases = [
+            ("python_3_14", stub("python", base["python"].replace("3.13.1", "3.14.0")),
+             "setup: python 3.14.0 — expected 3.13.x"),
+            ("core_6_2_1", stub("pio", base["pio"].replace("6.2.0", "6.2.1")),
+             "setup: pioarduino-core 6.2.1 — expected 6.2.0"),
+            ("freeze_lacks_a_pin", {"freeze": [line for line in FREEZE if not line.startswith("urllib3")]},
+             "setup: requirements missing — expected urllib3==1.26.20"),
+            ("freeze_has_an_extra", {"freeze": FREEZE + ["extra==1.0"]},
+             "setup: requirements extra==1.0 — expected not installed"),
+            ("cmake_below_the_floor", stub("cmake", base["cmake"].replace("3.31.2", "3.15.9")),
+             "setup: cmake 3.15.9 — expected 3.16 or newer"),
+            ("no_ninja", without("ninja"), "setup: ninja missing — expected any version"),
+            ("no_c++20", stub("g++", 'case " $* " in *" -std=c++20 "*) exit 1 ;; esac'),
+             "setup: c++20 missing — expected g++ accepting -std=c++20"),
+            ("no_zlib", stub("cmake", base["cmake"].replace('echo "-- DINK_ZLIB=1.3.1"\n', "")),
+             "setup: zlib missing — expected found by CMake find_package(ZLIB)"),
+            ("no_expat", stub("cmake", base["cmake"].replace('echo "-- DINK_EXPAT=2.6.4"', ":")),
+             "setup: expat missing — expected found by CMake find_package(EXPAT)"),
+            ("no_libpcre", stub("ldconfig", "echo libc.so.6"),
+             "setup: libpcre missing — expected libpcre.so.3, which cppcheck loads"),
+        ]
+        for name, options, line in cases:
+            with self.subTest(name):
+                result = Fixture(self, **options).setup("--check")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                failing = [text for text in result.stdout.splitlines() if "expected" in text]
+                self.assertEqual(failing, [line])
+
+    def test_libpcre_is_a_linux_item_only(self):
+        bodies = {key: body for key, body in base_stubs().items() if key != "ldconfig"}
+        result = Fixture(self, platform="windows", stub_bodies=bodies).setup("--check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(ok_lines(result.stdout, "libpcre"), [])
+        result = Fixture(self).setup("--check")
+        self.assertEqual(ok_lines(result.stdout, "libpcre"), ["setup: libpcre libpcre.so.3 ok"])
+
     def test_check_mutates_nothing(self):
         bodies = base_stubs()
         for installer in ("winget", "pacman", "apt-get"):
@@ -249,7 +331,7 @@ def stateful_stubs() -> dict[str, str]:
         "winget": ': > "$DINK_STUB_DIR/host.done"',
         "pacman": ': > "$DINK_STUB_DIR/host.done"',
         "apt-get": 'if [ "${1:-}" = install ]; then : > "$DINK_STUB_DIR/host.done"; fi',
-        "ldconfig": need_host + 'echo "libpcre.so.3 (libc6,x86-64) => /lib/x86_64-linux-gnu/libpcre.so.3"',
+        "ldconfig": need_host + base["ldconfig"],
         "cmake": need_host + base["cmake"],
         "ninja": need_host + base["ninja"],
         "g++": need_host + base["g++"],
@@ -299,6 +381,33 @@ class SetupInstallTest(unittest.TestCase):
                 self.assertEqual([c for c in fixture.calls("uv") if c.split()[:2] == ["pip", "install"]], [])
                 for item in ITEMS:
                     self.assertEqual(len(ok_lines(second.stdout, item)), 1, f"{item}:\n{second.stdout}")
+
+    def test_nothing_is_installed_when_the_venv_cannot_be_created(self):
+        bodies = stateful_stubs()
+        bodies["python"] = bodies["python"].replace("3.13.1", "3.12.4")
+        fixture = Fixture(self, stub_bodies=bodies, venv=False)
+        result = fixture.setup()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("setup: install step venv failed", result.stderr.splitlines())
+        self.assertFalse(fixture.venv_python().exists())
+        self.assertEqual([call for call in fixture.calls("pip") if call.split()[0] == "install"], [])
+        self.assertEqual([call for call in fixture.calls("uv") if call.split()[:2] == ["pip", "install"]], [])
+        self.assertEqual([call for call in fixture.calls("pio") if call.split()[:2] == ["pkg", "install"]], [])
+
+    def test_a_failed_libpcre_fallback_fails_the_install_step(self):
+        bodies = stateful_stubs()
+        bodies["apt-get"] = (
+            'case " $* " in *" libpcre3 "*) exit 100 ;; esac\n' + bodies["apt-get"]
+        )
+        bodies["ldconfig"] = "echo libc.so.6"
+        bodies["wget"] = "exit 4"
+        fixture = Fixture(self, stub_bodies=bodies, venv=False)
+        result = fixture.setup()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertTrue(fixture.calls("wget"))
+        self.assertIn("setup: install step host_tools_linux failed", result.stderr.splitlines())
+        self.assertIn("setup: libpcre missing — expected libpcre.so.3, which cppcheck loads",
+                      result.stdout.splitlines())
 
     def test_the_submodule_is_at_its_pin_before_the_packages_install(self):
         bodies = stateful_stubs()
