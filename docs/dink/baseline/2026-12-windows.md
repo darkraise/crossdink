@@ -235,6 +235,51 @@ Task 5 does not start until the owner accepts a source.
 
 ## Checks on untouched upstream
 
+Measured by `tools/dink/check --measure` on 2026-12-03 (windows).
+
+| Step | Command | Result | Duration (s) |
+|---|---|---|---|
+| format | `clang-format --dry-run -Werror` over `git ls-files --cached --others --exclude-standard`, filtered as `bin/clang-format-fix` filters | fail | 5 |
+| static | `pio check -e metalio_eink4_plus --fail-on-defect low --fail-on-defect medium --fail-on-defect high`, configured flags, no suppression entries | pass | 141 |
+| host-tests | `cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE=<python>`, `cmake --build build/test -- -k 0`, `ctest --test-dir build/test --output-on-failure -j 8` | fail | 67 |
+| build | `pio run -e metalio_eink4_plus` | pass | 535 |
+
+### Format
+
+Files with violations (1):
+
+- `src/main.cpp`
+
+### Static analysis
+
+cppcheck defect count: **0**
+
+### Host tests
+
+Executables that failed to build (7):
+
+- `BmpToBmpTest`
+- `BookMetadataCacheTest`
+- `ChapterHtmlSlimParserTest`
+- `GifBmpTest`
+- `GifSupportTest`
+- `KoreanLineBreakingTest`
+- `TextBlockDisplayTest`
+
+Failing tests (5):
+
+- `TrustedTimeTimezone`
+- `RemoteButtonInputIntegration`
+- `SideButtonOrientation`
+- `CssParserTest.FailedPromotionRestoresTheOnlyBackupCache`
+- `PatchAnimatedGif`
+
+`tools/dink/baseline.txt` holds one `windows` entry for each failure listed above.
+
+## Hand measurement (Task 1)
+
+The script's results above stand, and they agree with this earlier hand measurement: 7 executables fail to build and the static defect count is 0 in both. `BookMetadataCacheTest` compiles and links, but it crashes (exit code 0xc0000374) in the post-link `gtest_discover_tests` run on every Windows build, so CMake registers `BookMetadataCacheTest_NOT_BUILT` in place of its tests. The executable file stays on disk (the hand measurement's note below that Ninja deletes it is wrong), so `check` counts an executable as failed when its file is absent or CTest lists `<name>_NOT_BUILT` for it. The notes below (causes, `check-flags-mode`, inventory facts) are from the hand measurement.
+
 Each was run on its own, logged and timed. Failures here are upstream's and are recorded, not fixed.
 
 | Step | Command | Result | Duration |

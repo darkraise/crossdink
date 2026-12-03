@@ -47,6 +47,19 @@ Failures that upstream itself has on the recorded base, one row per entry of
 
 | Platform | Kind | Name | Failure |
 |---|---|---|---|
+| windows | format-file | `src/main.cpp` | Two clang-format 21 violations (lines 1144 and 1182 on the base). |
+| windows | build-target | `BmpToBmpTest` | `std::filesystem::path::c_str()` is `const wchar_t*` on Windows where the test needs `const char*`. |
+| windows | build-target | `BookMetadataCacheTest` | It links, then crashes (exit code 0xc0000374) in the post-link test discovery run, so CMake registers `BookMetadataCacheTest_NOT_BUILT`. |
+| windows | build-target | `ChapterHtmlSlimParserTest` | The same `wchar_t` path conversion error. |
+| windows | build-target | `GifBmpTest` | The same `wchar_t` path conversion error. |
+| windows | build-target | `GifSupportTest` | The same `wchar_t` path conversion error. |
+| windows | build-target | `KoreanLineBreakingTest` | The same `wchar_t` path conversion error. |
+| windows | build-target | `TextBlockDisplayTest` | The same `wchar_t` path conversion error. |
+| windows | test | `TrustedTimeTimezone` | `setenv` and `settimeofday` are not declared, and a narrowing error on `time_t`. |
+| windows | test | `RemoteButtonInputIntegration` | `HalDisplay.h: No such file or directory`. |
+| windows | test | `SideButtonOrientation` | `HalDisplay.h: No such file or directory`. |
+| windows | test | `CssParserTest.FailedPromotionRestoresTheOnlyBackupCache` | `writer.saveToCache(true)` returns true where the test expects false. |
+| windows | test | `PatchAnimatedGif` | `AssertionError` in `assertIn(PATCH.PALETTE_NEW, ...)`. |
 
 ## Merge checklist
 

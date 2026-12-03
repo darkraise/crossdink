@@ -1,0 +1,19 @@
+# Failures upstream itself has on the recorded base, one per line:
+# <windows|linux> <build-target|test|cppcheck-file|format-file> <name>
+# Every entry needs a row in the Baseline notes of docs/upstream-hooks.md.
+
+windows format-file src/main.cpp
+
+windows build-target BmpToBmpTest
+windows build-target BookMetadataCacheTest
+windows build-target ChapterHtmlSlimParserTest
+windows build-target GifBmpTest
+windows build-target GifSupportTest
+windows build-target KoreanLineBreakingTest
+windows build-target TextBlockDisplayTest
+
+windows test TrustedTimeTimezone
+windows test RemoteButtonInputIntegration
+windows test SideButtonOrientation
+windows test CssParserTest.FailedPromotionRestoresTheOnlyBackupCache
+windows test PatchAnimatedGif
