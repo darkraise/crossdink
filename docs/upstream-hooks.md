@@ -38,6 +38,7 @@ content), `type` (the mode differs) or `deleted`.
 | Path | Kind | Reason |
 |---|---|---|
 | `.gitattributes` | content | Adds the union merge rule for `docs/dforge/plans/completed.md`. |
+| `CLAUDE.md` | type | Crossdink's own agent rules. |
 | `.gitmodules` | content | Points the `freeink-sdk` submodule at the private fork `crossdink-freeink-sdk`. |
 
 ## Baseline notes
