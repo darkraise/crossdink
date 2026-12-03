@@ -61,6 +61,9 @@ Failures that upstream itself has on the recorded base, one row per entry of
 | windows | test | `SideButtonOrientation` | `HalDisplay.h: No such file or directory`. |
 | windows | test | `CssParserTest.FailedPromotionRestoresTheOnlyBackupCache` | `writer.saveToCache(true)` returns true where the test expects false. |
 | windows | test | `PatchAnimatedGif` | `AssertionError` in `assertIn(PATCH.PALETTE_NEW, ...)`. |
+| linux | format-file | `src/main.cpp` | The same clang-format 21 violations as on Windows. |
+| linux | test | `RemoteButtonInputIntegration` | Fails on the untouched base in CI, as it does on Windows; the Linux log was not kept. |
+| linux | test | `SideButtonOrientation` | Fails on the untouched base in CI, as it does on Windows; the Linux log was not kept. |
 
 ## Merge checklist
 

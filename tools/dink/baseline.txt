@@ -17,3 +17,8 @@ windows test RemoteButtonInputIntegration
 windows test SideButtonOrientation
 windows test CssParserTest.FailedPromotionRestoresTheOnlyBackupCache
 windows test PatchAnimatedGif
+
+linux format-file src/main.cpp
+
+linux test RemoteButtonInputIntegration
+linux test SideButtonOrientation
