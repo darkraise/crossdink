@@ -9,7 +9,9 @@
 ## Decisions
 
 - **Epic order.** Asked how E1's simulator gets the upstream UI and renderer code it needs,
-  the owner answered "Do E2 first (Recommended)". E2 runs before E1.
+  the owner answered "Do E2 first (Recommended)". E2 runs before E1. This supersedes the
+  product spec's section 11 sentence that E1 is the first epic; its rule that no screen is
+  implemented before its state board is approved still holds, because E2 builds no screen.
 - **Hosting and CI.** Asked where Crossdink and the SDK fork live and where CI runs, the
   owner answered "Private GitHub repos + Actions (Recommended)": two private repositories
   with upstream as a second git remote, not formal GitHub forks.
@@ -27,8 +29,16 @@
   CI builds only the Plus; upstream's own workflows are disabled, not deleted.
 - **Repository names (my choice):** `crossdink` and `crossdink-freeink-sdk`, both private,
   under the owner's GitHub account.
+- **Upstream checks failing on Windows.** Asked how upstream checks that fail on Windows
+  on untouched code are handled, the owner answered "Skip on Windows only (Recommended)".
+- **Toolchain archive.** Asked when the archive the product spec's risk table calls for is
+  made, the owner answered "Minimal archive in E2 (Recommended)".
+- **Approval, 2026-12-03.** The owner answered "Approve, keep the normal stops" to the
+  approval question, which carried the consent wording of 3.1.
 
 Early CI: none
+
+Finish: merge
 
 ## 1. Goal
 
@@ -44,8 +54,9 @@ submodule pinned at `4af0c3c`) and from this machine.
 
 - Upstream builds the Plus with `pio run -e metalio_eink4_plus`: pioarduino platform
   `61.04.00-RC1`, pioarduino Core 6.2.0, Python 3.13.
-- Upstream has 66 host test suites under `test/` (CMake, googletest 1.17, C++20), which
-  need zlib and expat on the host. Ten test files include `test/ScopedTempDir.h`, which
+- Upstream has 63 CMake test directories (62 under `test/` plus `lib/BlePageTurner/test`)
+  and 13 Python tests registered in CTest (googletest 1.17, C++20), which need zlib and
+  expat on the host. Ten test files in seven test directories include `test/ScopedTempDir.h`, which
   calls the POSIX function `mkdtemp`; the Windows compiler chosen here is not expected to
   provide it, so those suites will probably not compile on Windows.
 - Formatting is clang-format 21 through `bin/clang-format-fix`, which rewrites files in
@@ -79,9 +90,13 @@ The upstream branch is fetched with full history and merged into the working bra
 
 Creating the two repositories and pushing to them needs a valid `gh` login, which only the
 owner can provide (`gh auth login`), before the plan starts. The owner's approval of this
-spec is the consent for creating those two private repositories, pushing to them, and
-installing Python 3.13 and MSYS2 on this machine with winget; the spec review asks for it
-in those words.
+spec is the consent for: creating those two private repositories and pushing to them;
+generating one SSH key pair, adding its public half as a read-only deploy key on
+`crossdink-freeink-sdk` and its private half as an Actions secret on `crossdink`, then
+deleting the private half from this machine; switching the repository's Actions setting
+off and on and disabling six workflows; installing Python 3.13 and MSYS2 with winget; and
+downloading PlatformIO's package store into `~/.platformio`. The spec review asks for it in
+those words.
 
 ### 3.2 The upstream record and the additive rule
 
@@ -91,6 +106,7 @@ in those words.
   recorded commit, not a computed merge base, is what every check compares against.
 - **Hooks:** each upstream file Crossdink changes, with its path, the kind of change
   (`content`, `type`, `deleted`) and one line of reason.
+- **Additive roots:** the list below, which the audit reads from this file.
 - **Baseline notes:** each upstream check excluded under 3.5, with the failure seen.
 - **Merge checklist**, in this order:
   1. Fetch the SDK's upstream and push it to `crossdink-freeink-sdk`, so every commit the
@@ -99,22 +115,26 @@ in those words.
      its branch), reset the `upstream` mirror branch to the new tip; never merge it into
      the mirror.
   3. Merge the new tip into a `merge/upstream-<date>` branch, never directly into `main`.
-  4. Update the recorded base, run both gates, and merge into `main` only when both are
-     green. A merge that has reached `main` is never reverted there: a revert makes git
+  4. Before pushing the merge branch, list the workflow files the new tip adds; if there
+     are any, push and disable them with the sequence of 3.6.
+  5. Update the recorded base, re-run the baseline of 3.5 on the new base and prune entries
+     that now pass, run both gates, and merge into `main` only when both are green. A merge that has reached `main` is never reverted there: a revert makes git
      treat those upstream commits as already merged and silently drop them next time. A
      bad merge is fixed forward.
-  5. Disable any workflow the merge added (3.6).
 
-`tools/dink/hooks-audit` (Python) reads committed state through git only: it lists files
-with `git ls-files` and compares them with the recorded base commit using
-`git diff --raw --no-renames`, modes included. It never walks the working tree, so line
-endings, ignored build output and untracked files cannot change its result. It fails when:
+`tools/dink/hooks-audit` (Python) reads the git index only, which equals `HEAD` in CI and
+on a clean tree: `git ls-files -s` and `git diff --cached --raw --no-renames <base>`,
+modes included. It never walks the working tree, so line endings, ignored build output and
+untracked files cannot change its result; unstaged edits are not audited, so changes are
+staged before Gate 1 is run. The kinds: `content` is the same mode with a different blob;
+`type` is a different mode, whether or not the blob differs; `deleted` is absent from the
+index. It fails when:
 
 - a file that exists at the base is modified, deleted or changed in type and is not listed
   with that kind of change;
 - a listed file does not differ from the base (a stale entry);
 - a tracked file Crossdink adds lies outside the additive roots;
-- the recorded base commit is not an ancestor of `HEAD`.
+- the recorded base commit is missing, unparseable or not an ancestor of `HEAD`.
 
 Additive roots: `src/dink/`, `lib/Dink*/`, `test/dink/`, `tools/dink/`, `docs/dforge/`,
 `docs/dink/`, `docs/upstream-hooks.md`, `.github/workflows/dink-*.yml`, `.dforge/`.
@@ -126,7 +146,10 @@ Hook edits made by this epic, and no others:
 | `.gitattributes` | content | the plan ledger's union merge rule |
 | `CLAUDE.md` | type | symbolic link replaced by a regular file holding Crossdink's agent rules |
 | `.gitmodules` | content | the SDK fork's URL |
-| `.gitignore` | content | only if a tool output is not already ignored |
+
+Upstream's `.gitignore` already ignores every output this epic produces. Its bare pattern
+`build` would also ignore the `tools/dink/build` script, so a tracked
+`tools/dink/.gitignore` containing `!/build` re-includes it (additive, no hook).
 
 Because this machine checks symbolic links out as plain files, writing new text into
 `CLAUDE.md` and adding it would commit another symbolic link. The link is removed from the
@@ -134,20 +157,37 @@ index first (`git rm --cached`), and the result is accepted only at index mode `
 
 ### 3.3 Toolchain
 
-`tools/dink/setup` installs what is missing and verifies what is present, each at an exact
-version, and changes nothing on a second run. `tools/dink/setup --check` only verifies.
+`tools/dink/setup` installs what is missing, verifies what is present and changes nothing
+on a second run. `tools/dink/setup --check` only verifies. Tools fall into two classes.
+**Pinned** (Python 3.13.x, the `requirements.txt` set, the inner environment's
+`pioarduino==6.2.0`, everything `platformio.ini` pins): `setup --check` fails on any other
+version. **Host tools** (compiler, zlib, expat, CMake, Ninja, which come from rolling
+distributions): `setup --check` requires presence, CMake 3.16 or newer and a C++20
+compiler, and prints the version found, which the manifest records.
 Setup is the one-time prerequisite; `build` and `check` each begin with `setup --check` and
 stop with "run tools/dink/setup" when it fails.
 
 | Tool | Version | Source on Windows | Source in CI |
 |---|---|---|---|
 | Python | 3.13 | winget | `actions/setup-python` |
-| pioarduino Core 6.2.0, clang-format 21 and the Python packages the platform needs | exact, from `tools/dink/requirements.txt`, a full `==` freeze | project `.venv` | the same file |
+| pioarduino Core 6.2.0, clang-format 21 and the Python packages the platform needs | exact, from `tools/dink/requirements.txt`: a full `==` freeze, with environment markers where Windows and Linux differ and a tagged URL where a package is not on the index | project `.venv` | the same file |
 | PlatformIO's own inner Python environment | `pioarduino==6.2.0`, pinned and verified by `setup` as upstream CI does | `~/.platformio/penv` | the same |
 | C++ compiler, zlib, expat, CMake, Ninja | as installed, version recorded | MSYS2 UCRT64 (winget, then pacman) | apt, plus `libpcre3`, which the Linux cppcheck binary needs |
 | Platform, ESP-IDF, compilers, cppcheck | as `platformio.ini` pins | PlatformIO's package store | the same, cached |
 
-`setup` also sets `core.autocrlf=false` and `core.longpaths=true` for this repository.
+**Line endings.** `core.autocrlf=false` and `core.longpaths=true` are set in this
+repository before upstream is fetched and merged. `docs/dink/development.md` gives the
+clone command `git clone -c core.autocrlf=false -c core.longpaths=true`. A tracked
+`tools/dink/.gitattributes` containing `* text eol=lf` keeps the scripts runnable in a
+clone made without it. `setup --check` fails when `core.autocrlf` is not `false` or when
+`git ls-files --eol` shows a tracked file with LF in the index and CRLF in the working tree.
+
+**Submodule.** `setup` runs `git submodule update --init --recursive`, and `setup --check`
+fails when `freeink-sdk` is not checked out at the pinned commit. The plan's first task
+reads the SDK's `.gitmodules` at the pinned commit; if a nested URL is relative, `setup`
+and the workflow apply a `url.<base>.insteadOf` rewrite, and no commit is made in the SDK
+fork.
+
 Nothing is installed system-wide beyond winget's Python and MSYS2. The scripts are bash,
 run from Git Bash on Windows and from the runner's shell in CI.
 
@@ -168,12 +208,23 @@ Bootloader and application must come from the same build, so the script:
    build truly needs becomes a tracked file under `tools/dink/` that `build` passes in
    explicitly, or a listed hook;
 2. empties the output folder;
-3. runs the build and copies images only after it exits 0, and only images written after
-   the build started;
+3. deletes the build directory's copies of the images the build generates
+   (`bootloader.bin`, `partitions.bin`, `firmware.bin`) so this run must regenerate them,
+   runs the build, and after exit 0 copies each image from the path, and records the
+   offset, that the build itself reports (PlatformIO's project metadata for the
+   environment), never from values written in the script. `boot_app0.bin` is shipped
+   prebuilt by the platform: it is copied from the reported package path and marked
+   `prebuilt` in the manifest with its package version. The script fails if any of the
+   four paths or offsets is missing;
 4. writes `manifest.json` last, through a temporary file and a rename, so its presence
    means the set is complete.
 
 The script has no upload step; flashing belongs to E3.
+
+`tools/dink/archive-toolchain`, run once after the first green build, copies the platform,
+its packages and the Python wheels of both environments to a dated folder outside the
+repository and writes the manifest's version list beside them. `docs/dink/development.md`
+records the folder's path and size. The restore procedure belongs to E15's runbook.
 
 ### 3.5 Checks
 
@@ -187,9 +238,12 @@ the step's name and log path. It never modifies a source file.
    stays the fixer.
 3. Static analysis: `pio check -e metalio_eink4_plus`, failing on any defect.
 4. Host tests: the upstream CMake and CTest run over `test/`.
-5. Hook audit (3.2); the `freeink-sdk` submodule points at `crossdink-freeink-sdk` and its
-   pinned commit is reachable from that repository's fetched branches.
-6. The audit's own unit tests (`tools/dink/tests/`, Python `unittest`).
+5. Hook audit (3.2); the `freeink-sdk` submodule points at `crossdink-freeink-sdk` and,
+   after `git fetch origin` in the submodule, its pinned commit is an ancestor of a ref
+   under `refs/remotes/origin/`.
+6. The `tools/dink` scripts' own tests (`tools/dink/tests/`, Python `unittest`): the
+   audit, the baseline parser and platform filter, and the failure paths of `build`,
+   `check` and `setup --check`, run against stub tools on `PATH`.
 
 **Baseline rule.** The plan's first task runs steps 2 to 4 and the build on the untouched
 upstream commit, on Windows, and records the result, the run time of each step and the
@@ -202,19 +256,28 @@ one entry per line:
 - `build-target`: a host test target that does not compile on that platform. Host tests
   are built with keep-going, and only a listed target may fail to build.
 - `test`: one CTest test, skipped on that platform.
-- `cppcheck-file`: one file, suppressed through `pio check --flags` on the command line,
-  so `platformio.ini` is not edited.
+- `cppcheck-file`: one file. `check` reads the environment's configured `check_flags` with
+  `pio project config` and passes them, followed by one `--suppress` per entry, through
+  `pio check --flags`, so `platformio.ini` is not edited and upstream's own flags are kept.
+  The baseline task proves that with no entries the defect count equals plain
+  `pio check -e metalio_eink4_plus`.
 
 An entry applies to its platform only, so a suite that cannot compile on Windows still
-runs in Linux CI. Upstream code is never edited to make a check pass. An entry naming
-anything under an additive root makes `check` fail.
+runs in Linux CI. Upstream code is never edited to make a check pass. An entry is added
+only from a run on the recorded base commit with no Crossdink change. `check` fails when
+an entry names anything under an additive root, when an entry has no baseline note in
+`docs/upstream-hooks.md`, when a note has no entry, or when an entry names a target, test
+or file that does not exist.
 
 ### 3.6 CI
 
 `.github/workflows/dink-ci.yml` runs on `ubuntu-latest` on a push to `main`, on a pull
 request and on manual dispatch, with full history fetched so the recorded base commit is
 present. Two jobs: `check` (`tools/dink/check`) and `build` (`tools/dink/build`, uploading
-the firmware folder as an artifact). Local runs prove Windows and CI proves Linux.
+the firmware folder as an artifact). The workflow provides Python with
+`actions/setup-python` and then runs `tools/dink/setup`, which installs everything else on
+Linux, including `libpcre3` with upstream's checksum-verified fallback download. Local runs
+prove Windows and CI proves Linux.
 
 - **Private submodule.** The workflow checks out without submodules, then fetches the SDK
   over SSH with a read-only deploy key scoped to `crossdink-freeink-sdk` and stored as an
@@ -224,9 +287,12 @@ the firmware folder as an artifact). Local runs prove Windows and CI proves Linu
   a superseded run of the same branch, caches PlatformIO's package store and googletest,
   and skips the `build` job for changes confined to `docs/` and `.dforge/`. The baseline
   task records minutes per run so the cost against the owner's quota is known.
-- **Upstream's workflows.** Two of upstream's six workflows fire on pull requests. Before
-  the first push Actions is disabled for the repository, the six are disabled with
-  `gh workflow disable`, and Actions is enabled again. No file changes.
+- **Upstream's workflows.** Two of upstream's six workflows fire on pull requests. Actions
+  is disabled for the repository before the first push; after the push the six are
+  disabled with `gh workflow disable`, and only then is Actions enabled again. If GitHub
+  does not list workflows while Actions is off (Unknown; the first attempt settles it),
+  Actions is enabled and the six are disabled at once, before any pull request, release or
+  branch named `develop` exists. No file changes.
 
 ### 3.7 Gates
 
@@ -260,35 +326,39 @@ Each gate carries its `Green` text and a `Why` line.
 - Flashing, backup and device baselines (E3).
 - Any Crossdink firmware code, a Crossdink build environment or version string, and the
   `test/dink/` wiring (E1 adds the first suite and its hook).
-- An offline archive of the toolchain. The product spec's risk table asks for one; the
-  manifest records the exact versions, and the archive itself is proposed for E15's runbook.
+- A rehearsed restore from the toolchain archive (E15's runbook).
 - Upstream's Git hook, release workflows and the other nine devices.
+- The two tests of upstream's CI helper scripts (`test_firmware_stats.py`,
+  `firmware_comment.test.js`), which serve only the disabled workflows.
 
 ## Acceptance
 
 A1. [test, high] On the finished branch `tools/dink/hooks-audit` exits 0: every file that differs from the recorded base is listed in `docs/upstream-hooks.md` with its kind of change, and every added file lies under an additive root.
-A2. [test, neg, high] The audit exits non-zero and names the path in each of four cases: an upstream file modified but not listed, a listed file that does not differ from the base, a new tracked file outside the additive roots, and a file listed as `content` whose mode changed.
-A3. [test, high] The base commit recorded in `docs/upstream-hooks.md` is an ancestor of `HEAD` and equals the tip of the `upstream` branch, and the `freeink-sdk` submodule points at `crossdink-freeink-sdk` at the SDK commit that base pins, reachable from that repository's branches.
+A2. [test, neg, high] The audit exits non-zero and names the cause in each of six cases: an upstream file modified but not listed, an upstream file deleted but not listed as `deleted`, a listed file that does not differ from the base, a new tracked file outside the additive roots, a file listed as `content` whose mode changed, and a recorded base that is missing, unparseable or not an ancestor of `HEAD`.
+A3. [test, high] At epic close the base commit recorded in `docs/upstream-hooks.md` is an ancestor of `HEAD` and equals `refs/remotes/origin/upstream`, and the commit `main` pointed at before the upstream merge is an ancestor of `HEAD` (no existing commit rewritten); the equality clause is checked once and is not part of `tools/dink/check`. The `freeink-sdk` submodule points at `crossdink-freeink-sdk` at the SDK commit that base pins, and after `git fetch origin` in the submodule that commit is an ancestor of a ref under `refs/remotes/origin/`.
 A4. [demo, high] `gh repo view` shows `crossdink` and `crossdink-freeink-sdk` as private, and `origin` carries the `main` and `upstream` branches.
-A5. [test, high] In a fresh clone, `tools/dink/setup` followed by `tools/dink/build` exits 0 on Windows and on `ubuntu-latest`, and `build/dink/firmware/` holds the four images and a `manifest.json` whose SHA-256 values match the files and which gives an offset for each image.
-A6. [test, neg, high] No `tools/dink` script invokes an upload, erase or flash-write command, and `tools/dink/build` succeeds with no device connected.
+A5. [test, high] In a fresh clone made with the documented clone command, `tools/dink/setup` followed by `tools/dink/build` exits 0 on Windows and on `ubuntu-latest`, and `build/dink/firmware/` holds the four images and a `manifest.json` whose SHA-256 values match the files and which gives an offset for each image.
+A6. [test, neg, high] No `tools/dink` script, enumerated with `git ls-files tools/dink`, invokes an upload, erase or flash-write command, and `tools/dink/build` succeeds with no device connected.
 A7. [test, neg, high] `tools/dink/build` exits non-zero when `platformio.local.ini` exists; and when images from an earlier build are planted in the output folder and the build then fails, the folder holds no `manifest.json` and none of the planted images.
 A8. [test, high] `tools/dink/check` exits 0 on the finished branch, on Windows and on `ubuntu-latest`, prints one result line for each of its six steps, and leaves `git status` unchanged.
 A9. [test, neg, high] `tools/dink/check` exits non-zero and names the failing step and its log file when an untracked C++ file under an additive root is mis-formatted, and when a host test fails.
-A10. [test, neg, medium] A check that fails on the untouched upstream commit is excluded only through `tools/dink/baseline.txt`; each entry names one platform and one target, test or file; an entry for Windows does not remove that suite from the Linux run; and `check` fails if an entry names anything under an additive root. Q: if some of upstream's own tests or static checks fail on Windows before Crossdink changes anything (about eight test suites probably will not compile there), may they be skipped on Windows only, still running in Linux CI, instead of being fixed in upstream's code?
+A10. [test, neg, confirmed] A check that fails on the untouched upstream commit is excluded only through `tools/dink/baseline.txt`; each entry names one platform and one target, test or file; an entry for Windows does not remove that suite from the Linux run; and `check` fails if an entry names anything under an additive root, has no baseline note, or names a target, test or file that does not exist, and when a note has no entry.
 A11. [test, high] A second run of `tools/dink/setup` installs nothing and exits 0 listing each tool with its version; `tools/dink/setup --check` exits non-zero and names the tool when one is missing or at another version.
 A12. [demo, high] A push to `main` and a manual dispatch each run `dink-ci` with the `check` and `build` jobs green and the firmware folder uploaded as an artifact, and all six upstream workflows show as disabled without ever having run.
 A13. [demo, high] `docs/dforge/gates.md` declares the two gates of 3.7, each with `Command`, `Green`, `Applies` and `Why`, and the running-gates skill runs both to green on the finished branch.
-A14. [test, high] `git ls-files -s CLAUDE.md` reports mode `100644`, the file carries the content of 3.8, and `AGENTS.md` and `.agents/` are identical to the recorded base.
-A15. [demo, high] `docs/upstream-hooks.md` carries the base, the hook list, the baseline notes and the five-step merge checklist of 3.2.
+A14. [test, high] `git ls-files -s CLAUDE.md` reports mode `100644`, and `AGENTS.md` and `.agents/` are identical to the recorded base.
+A15. [demo, high] `docs/upstream-hooks.md` carries the base, the hook list, the additive roots, the baseline notes and the five-step merge checklist of 3.2; `CLAUDE.md` carries the content of 3.8; and `docs/dink/development.md` documents the clone command, setup, build, check and branches.
+A16. [demo, confirmed] After the first green build a dated folder outside the repository holds the platform, its packages, the Python wheels of both environments and the version list, and `docs/dink/development.md` records its path and size.
 
-Requirement coverage: R4 — A1, A2, A3, A4, A14, A15. R5 — A5, A6, A7, A11. R6 — A8, A9, A10, A12. R7 — A13.
+A2, A6, A7, A9, A10 and A11 are proven by the `tools/dink/tests/` suite; A5 and A8 by the recorded Windows run and the CI run.
+
+Requirement coverage: R4 — A1, A2, A3, A4, A14, A15. R5 — A5, A6, A7, A11, A15, A16. R6 — A8, A9, A10, A12. R7 — A13.
 
 ## Riskiest assumption
 
 That the Plus firmware builds on native Windows. Upstream proves it only on Linux, the
 platform is a release candidate, and the build runs fifteen build scripts that upstream
-has only exercised on Linux and macOS.
+documents for Windows but proves in CI only on Linux.
 
 unverified — the plan's first task verifies it
 
@@ -323,3 +393,32 @@ findings were fixed in the spec; none was answered by keeping the design.
 - Nit, fixed: `check` keeps each step's log (3.5).
 - Nit, fixed: upstream workflows are disabled before the first push (3.6).
 - Nit, fixed: `setup` is stated as the one-time prerequisite to R5's one command (3.3).
+
+## Review rulings
+
+Spec review seat, round 1, 2026-12-03: 22 rulings, 2 undecided (A10's question and the
+toolchain archive, both asked at the spec review and answered in Decisions). No second round ran: the one High item
+left open is an owner decision the seat cannot settle.
+
+- Critic High findings 1 to 7 are present in the spec text; three were completed by the rulings below.
+- 3.2, 3.4: upstream's `build` ignore pattern would hide `tools/dink/build`; a tracked `tools/dink/.gitignore` re-includes it and the conditional `.gitignore` hook is dropped.
+- 3.4 step 3: the "written after the build started" rule is replaced by deleting generated images first and copying from the paths and offsets the build reports; `boot_app0.bin` is prebuilt.
+- 3.3: line-ending settings are applied before upstream is merged, with a clone command and a `tools/dink/.gitattributes`.
+- 3.2: the audit reads the index, and the three kinds of change are defined.
+- 3.5 step 5, A3: the SDK commit must be an ancestor of a ref under `refs/remotes/origin/`.
+- A3: the base-equals-mirror clause holds at epic close only and is not part of `check`.
+- 3.3, A11: tools are pinned or host-class; only pinned ones fail on a version difference.
+- 3.5: `check` passes upstream's configured cppcheck flags plus the baseline suppressions.
+- 3.6: upstream's workflows are disabled after the first push with Actions off.
+- 3.2 checklist: new workflows are handled before the merge branch is pushed.
+- 3.5: baseline entries need a note, a real target and a run on the untouched base; pruned at each merge.
+- 3.5 step 6: every `test` statement has a home in `tools/dink/tests/`.
+- 3.1: the consent sentence names every action on the owner's account and machine.
+- 3.3: `setup` initialises the submodule; nested relative URLs are rewritten, not committed.
+- 3.6: the workflow runs `tools/dink/setup` for everything but Python.
+- 3.2, A15: the additive roots live in `docs/upstream-hooks.md`.
+- A2: six failure cases.
+- A14, A15, R5: the document-content clauses moved to A15, which now also covers R5.
+- Section 4: upstream's two CI-helper tests are out of scope.
+- Sections 2, A10, Riskiest assumption: test counts and the Windows claim corrected.
+- Decisions: the epic-order decision supersedes the product spec's "E1 is the first epic".
