@@ -1,0 +1,444 @@
+#!/usr/bin/env bash
+# Install the pinned toolchain (unless --check) and verify it.
+# One line per item: "setup: <item> <version> ok", or
+# "setup: <item> <found or missing> — expected <requirement>". Exit 0 or 1.
+
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/env.sh" || exit 1
+
+CHECK_ONLY=0
+case "${1:-}" in
+  --check) CHECK_ONLY=1 ;;
+  "") ;;
+  *)
+    echo "usage: setup [--check]" >&2
+    exit 1
+    ;;
+esac
+
+cd "$DINK_ROOT" || exit 1
+
+PIO_ENV=metalio_eink4_plus
+PIO_CORE_VERSION=6.2.0
+REQUIREMENTS="$DINK_ROOT/tools/dink/requirements.txt"
+PACKAGES="$DINK_ROOT/tools/dink/platform-packages.txt"
+CORE_DIR="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}"
+if [ "$DINK_PLATFORM" = windows ]; then
+  VENV_PY="$DINK_ROOT/.venv/Scripts/python.exe"
+  PENV_PY="$CORE_DIR/penv/Scripts/python.exe"
+  SYS_PLATFORM=win32
+else
+  VENV_PY="$DINK_ROOT/.venv/bin/python"
+  PENV_PY="$CORE_DIR/penv/bin/python"
+  SYS_PLATFORM=linux
+fi
+
+ok() { printf 'setup: %s %s ok\n' "$1" "$2"; }
+
+bad() {
+  printf 'setup: %s %s — expected %s\n' "$1" "$2" "$3"
+  return 1
+}
+
+note() { printf 'setup: %s\n' "$*" >&2; }
+
+first_version() { grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1; }
+
+version_at_least() {
+  awk -v found="$1" -v floor="$2" 'BEGIN {
+    split(found, f, "."); split(floor, m, ".")
+    for (i = 1; i <= 3; i++) {
+      if (f[i] + 0 > m[i] + 0) exit 0
+      if (f[i] + 0 < m[i] + 0) exit 1
+    }
+    exit 0
+  }'
+}
+
+# ---------------------------------------------------------------- pinned class
+
+verify_python() {
+  local found
+  if [ ! -e "$VENV_PY" ]; then
+    bad python missing "3.13.x in .venv"
+    return
+  fi
+  found=$(python --version 2>&1 | tr -d '\r' | first_version)
+  case "$found" in
+    3.13.*) ok python "$found" ;;
+    *) bad python "${found:-missing}" "3.13.x" ;;
+  esac
+}
+
+verify_pioarduino_core() {
+  local found
+  found=$(dink_pio --version 2>/dev/null | tr -d '\r' | first_version)
+  if [ "$found" = "$PIO_CORE_VERSION" ]; then
+    ok pioarduino-core "$found"
+  else
+    bad pioarduino-core "${found:-missing}" "$PIO_CORE_VERSION"
+  fi
+}
+
+verify_pioarduino_core_penv() {
+  local found
+  if [ ! -e "$PENV_PY" ]; then
+    bad pioarduino-core-penv missing "$PIO_CORE_VERSION ($PENV_PY does not exist)"
+    return
+  fi
+  found=$(uv pip freeze --python "$PENV_PY" 2>/dev/null | tr -d '\r' |
+    awk 'tolower($0) ~ /^pioarduino(==| @ )/ { sub(/^[^=@]*(==| @ )/, ""); print; exit }')
+  if [ "$found" = "$PIO_CORE_VERSION" ]; then
+    ok pioarduino-core-penv "$found"
+  else
+    bad pioarduino-core-penv "${found:-missing}" "$PIO_CORE_VERSION"
+  fi
+}
+
+verify_clang_format() {
+  local found
+  found=$(clang-format --version 2>/dev/null | tr -d '\r' | first_version)
+  case "$found" in
+    21.*) ok clang-format "$found" ;;
+    *) bad clang-format "${found:-missing}" 21 ;;
+  esac
+}
+
+verify_platform_packages() {
+  local listed want name found failed=0 count=0
+  listed=$(dink_pio pkg list -e "$PIO_ENV" 2>/dev/null | tr -d '\r' |
+    LC_ALL=C sed -nE 's/^[^A-Za-z0-9]*(Platform )?([A-Za-z0-9_.-]+) @ ([^ ]+).*$/\2 @ \3/p')
+  if [ -z "$listed" ]; then
+    bad platform-packages missing "the packages of tools/dink/platform-packages.txt"
+    return
+  fi
+  while IFS= read -r want; do
+    want=${want%$'\r'}
+    case "$want" in "" | "#"*) continue ;; esac
+    if grep -Fxq -- "$want" <<<"$listed"; then
+      count=$((count + 1))
+      continue
+    fi
+    name=${want%% @ *}
+    found=$(awk -v name="$name" 'index($0, name " @ ") == 1 { print; exit }' <<<"$listed")
+    bad platform-packages "${found:-missing}" "$want"
+    failed=1
+  done <"$PACKAGES"
+  [ "$failed" -eq 0 ] && ok platform-packages "$count-pinned"
+  return "$failed"
+}
+
+# A requirements line carrying "; sys_platform == <value>" applies to
+# DINK_PLATFORM, never to the interpreter running this check.
+verify_requirements() {
+  local frozen=""
+  [ -e "$VENV_PY" ] && frozen=$(pip freeze 2>/dev/null | tr -d '\r')
+  if [ -z "$frozen" ]; then
+    bad requirements missing "the pins of tools/dink/requirements.txt"
+    return
+  fi
+  awk -v platform="$SYS_PLATFORM" -v requirements="$REQUIREMENTS" '
+    function parse(line,    name) {
+      if (line ~ / @ /) {
+        name = line; sub(/ @ .*$/, "", name)
+        sub(/#.*$/, "", line)
+      } else {
+        name = line; sub(/==.*$/, "", name)
+      }
+      TEXT = line
+      NAME = tolower(name); gsub(/[-_.]+/, "-", NAME)
+      KEY = NAME substr(line, length(name) + 1)
+    }
+    function trim(line) {
+      gsub(/\r/, "", line); sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line)
+      return line
+    }
+    BEGIN {
+      while ((getline line < requirements) > 0) {
+        marker = ""
+        cut = index(line, ";")
+        if (cut) { marker = substr(line, cut + 1); line = substr(line, 1, cut - 1) }
+        gsub(/[ \t\r"\047]/, "", marker)
+        if (marker ~ /^sys_platform==/ && marker != "sys_platform==" platform) continue
+        line = trim(line)
+        if (line == "" || line ~ /^#/) continue
+        parse(line); want[NAME] = KEY; wanted[NAME] = TEXT
+      }
+    }
+    {
+      line = trim($0)
+      if (line == "") next
+      parse(line); have[NAME] = KEY; had[NAME] = TEXT
+    }
+    END {
+      for (name in have) {
+        if (!(name in want)) {
+          printf "setup: requirements %s — expected not installed\n", had[name]; failed = 1
+        } else if (have[name] != want[name]) {
+          printf "setup: requirements %s — expected %s\n", had[name], wanted[name]; failed = 1
+        } else {
+          count++
+        }
+      }
+      for (name in want) {
+        if (!(name in have)) {
+          printf "setup: requirements missing — expected %s\n", wanted[name]; failed = 1
+        }
+      }
+      if (!failed) printf "setup: requirements %d-pinned ok\n", count
+      exit failed
+    }' <<<"$frozen"
+}
+
+# ------------------------------------------------------------------ host class
+
+verify_cmake() {
+  local found
+  found=$(cmake --version 2>/dev/null | tr -d '\r' | first_version)
+  if [ -n "$found" ] && version_at_least "$found" 3.16; then
+    ok cmake "$found"
+  else
+    bad cmake "${found:-missing}" "3.16 or newer"
+  fi
+}
+
+verify_ninja() {
+  local found
+  found=$(ninja --version 2>/dev/null | tr -d '\r' | first_version)
+  if [ -n "$found" ]; then
+    ok ninja "$found"
+  else
+    bad ninja missing "any version"
+  fi
+}
+
+verify_cxx20() {
+  local found
+  if g++ -std=c++20 -fsyntax-only -x c++ - </dev/null >/dev/null 2>&1; then
+    found=$(g++ -dumpfullversion -dumpversion 2>/dev/null | tr -d '\r' | first_version)
+    ok c++20 "g++-${found:-unknown}"
+  else
+    bad c++20 missing "g++ accepting -std=c++20"
+  fi
+}
+
+# One CMake configure answers for zlib and expat; its output is kept until an
+# install step changes the host tools.
+cmake_probe() {
+  [ -n "${CMAKE_PROBE+set}" ] && return
+  local dir="$DINK_ROOT/build/dink/setup-probe"
+  rm -rf "$dir"
+  mkdir -p "$dir"
+  cat >"$dir/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.16)
+project(dink_setup_probe CXX)
+find_package(ZLIB QUIET)
+if(ZLIB_FOUND)
+  message(STATUS "DINK_ZLIB=${ZLIB_VERSION_STRING}")
+endif()
+find_package(EXPAT QUIET)
+if(EXPAT_FOUND)
+  message(STATUS "DINK_EXPAT=${EXPAT_VERSION_STRING}")
+endif()
+EOF
+  CMAKE_PROBE=$(cmake -S "$dir" -B "$dir/out" -G Ninja 2>&1 | tr -d '\r')
+  rm -rf "$dir"
+}
+
+verify_library() {
+  local item=$1 key=$2 package=$3 line
+  cmake_probe
+  line=$(grep -m 1 -E "^-- $key=" <<<"$CMAKE_PROBE")
+  if [ -n "$line" ]; then
+    line=${line#*=}
+    ok "$item" "${line:-found}"
+  else
+    bad "$item" missing "found by CMake find_package($package)"
+  fi
+}
+
+verify_zlib() { verify_library zlib DINK_ZLIB ZLIB; }
+verify_expat() { verify_library expat DINK_EXPAT EXPAT; }
+
+# ------------------------------------------------------------ repository state
+
+verify_autocrlf() {
+  local found
+  found=$(git config --get core.autocrlf | tr -d '\r')
+  if [ "$found" = false ]; then
+    ok autocrlf false
+  else
+    bad autocrlf "${found:-unset}" false
+  fi
+}
+
+verify_line_endings() {
+  local count
+  count=$(git ls-files --eol | grep -cE '^i/lf +w/crlf ')
+  if [ "$count" -eq 0 ]; then
+    ok line-endings clean
+  else
+    bad line-endings "$count-crlf-files" "no tracked file checked out with CRLF"
+  fi
+}
+
+verify_submodule() {
+  local pin found=""
+  pin=$(git ls-files -s freeink-sdk | awk '{ print $2 }')
+  # Without its own .git, rev-parse inside the directory would answer for this repository.
+  [ -e freeink-sdk/.git ] && found=$(git -C freeink-sdk rev-parse HEAD 2>/dev/null | tr -d '\r')
+  found=${found:0:7}
+  pin=${pin:0:7}
+  if [ -n "$pin" ] && [ "$found" = "$pin" ]; then
+    ok submodule "$found"
+  else
+    bad submodule "${found:-missing}" "${pin:-a pinned commit}"
+  fi
+}
+
+verify_all() {
+  local failed=0 item
+  for item in python pioarduino_core pioarduino_core_penv clang_format platform_packages \
+    requirements cmake ninja cxx20 zlib expat autocrlf line_endings submodule; do
+    "verify_$item" || failed=1
+  done
+  return "$failed"
+}
+
+# --------------------------------------------------------------------- install
+
+host_tools_ok() {
+  verify_cmake && verify_ninja && verify_cxx20 && verify_zlib && verify_expat
+} >/dev/null
+
+find_python313() {
+  local candidate
+  for candidate in python python3.13 python3; do
+    case "$("$candidate" --version 2>&1 | tr -d '\r' | first_version)" in
+      3.13.*)
+        PYTHON313=("$candidate")
+        return 0
+        ;;
+    esac
+  done
+  [ "$DINK_PLATFORM" = windows ] || return 1
+  if py -3.13 --version >/dev/null 2>&1; then
+    PYTHON313=(py -3.13)
+    return 0
+  fi
+  # A fresh winget install is not on this shell's PATH yet.
+  candidate="${LOCALAPPDATA:-}/Programs/Python/Python313/python.exe"
+  if [ -x "$candidate" ]; then
+    PYTHON313=("$candidate")
+    return 0
+  fi
+  return 1
+}
+
+install_venv() {
+  [ -e "$VENV_PY" ] && return 0
+  if ! find_python313 && [ "$DINK_PLATFORM" = windows ]; then
+    note "installing Python 3.13 with winget"
+    winget install -e --id Python.Python.3.13 --scope user \
+      --accept-package-agreements --accept-source-agreements --disable-interactivity
+    find_python313
+  fi
+  if [ -z "${PYTHON313+set}" ]; then
+    note "Python 3.13 not found; install it, then run setup again"
+    return 1
+  fi
+  note "creating .venv"
+  "${PYTHON313[@]}" -m venv "$DINK_ROOT/.venv"
+}
+
+install_host_tools_windows() {
+  host_tools_ok && return 0
+  local packages="mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-expat mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja"
+  note "installing the host tools with pacman"
+  if command -v pacman >/dev/null 2>&1; then
+    # shellcheck disable=SC2086
+    pacman -S --needed --noconfirm $packages
+  else
+    if [ ! -x "$DINK_MSYS2/usr/bin/bash.exe" ]; then
+      note "installing MSYS2 with winget"
+      winget install -e --id MSYS2.MSYS2 \
+        --accept-package-agreements --accept-source-agreements --disable-interactivity
+    fi
+    MSYSTEM=UCRT64 "$DINK_MSYS2/usr/bin/bash.exe" -lc "pacman -S --needed --noconfirm $packages"
+  fi
+  unset CMAKE_PROBE
+}
+
+install_host_tools_linux() {
+  local need_tools=0 need_pcre=0 sudo=()
+  host_tools_ok || need_tools=1
+  # PlatformIO's Linux cppcheck binary links against libpcre.so.3.
+  ldconfig -p 2>/dev/null | grep -q 'libpcre\.so\.3' || need_pcre=1
+  [ "$need_tools" -eq 0 ] && [ "$need_pcre" -eq 0 ] && return 0
+  if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then sudo=(sudo); fi
+  note "installing the host tools with apt-get"
+  "${sudo[@]}" apt-get update
+  if [ "$need_tools" -eq 1 ]; then
+    "${sudo[@]}" apt-get install -y --no-install-recommends \
+      g++ zlib1g-dev libexpat1-dev cmake ninja-build
+  fi
+  if [ "$need_pcre" -eq 1 ] &&
+    ! "${sudo[@]}" apt-get install -y --no-install-recommends libpcre3; then
+    # The fallback upstream's ci.yml uses where apt no longer carries libpcre3.
+    local package="libpcre3_8.39-13ubuntu0.22.04.1_amd64.deb"
+    local sha256="0d1eb051047eb0c637c893f618f45e1d419863bfa3bc821897ee05ad418ba22e"
+    local dir
+    dir=$(mktemp -d)
+    (
+      cd "$dir" &&
+        wget -q "https://security.ubuntu.com/ubuntu/pool/main/p/pcre3/$package" &&
+        echo "$sha256  $package" | sha256sum -c - &&
+        "${sudo[@]}" dpkg -i "$package"
+    )
+    rm -rf "$dir"
+  fi
+  unset CMAKE_PROBE
+}
+
+install_requirements() {
+  { verify_requirements && verify_pioarduino_core && verify_clang_format; } >/dev/null && return 0
+  note "installing tools/dink/requirements.txt into .venv"
+  pip install -r "$REQUIREMENTS"
+}
+
+install_platform_packages() {
+  verify_platform_packages >/dev/null && return 0
+  note "installing the PlatformIO packages of $PIO_ENV"
+  dink_pio pkg install -e "$PIO_ENV"
+}
+
+install_penv_pin() {
+  verify_pioarduino_core_penv >/dev/null && return 0
+  note "pinning pioarduino $PIO_CORE_VERSION in PlatformIO's inner environment"
+  uv pip install --python "$PENV_PY" "pioarduino==$PIO_CORE_VERSION"
+}
+
+install_git_settings() {
+  [ "$(git config --get core.autocrlf)" = false ] || git config core.autocrlf false
+  [ "$(git config --get core.longpaths)" = true ] || git config core.longpaths true
+}
+
+install_submodule() {
+  if verify_submodule >/dev/null &&
+    ! git -C freeink-sdk submodule status --recursive 2>/dev/null | grep -q '^[-+]'; then
+    return 0
+  fi
+  note "updating the submodules"
+  git submodule update --init --recursive
+}
+
+install_all() {
+  local step
+  for step in "host_tools_$DINK_PLATFORM" venv requirements platform_packages penv_pin \
+    git_settings submodule; do
+    "install_$step" || note "install step $step failed"
+  done
+}
+
+[ "$CHECK_ONLY" -eq 1 ] || install_all
+verify_all
