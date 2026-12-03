@@ -21,7 +21,8 @@ PLATFORM_URL = (
 OVERRIDE_MESSAGE = "build: platformio.local.ini is present; remove it or move the override under tools/dink/"
 IMAGES = ["bootloader.bin", "partitions.bin", "boot_app0.bin", "firmware.bin"]
 
-BOOTLOADER = b"BOOT" * 64
+# An ESP image header: magic, segment count, flash mode (2 is dio), size and frequency.
+BOOTLOADER = b"\xe9\x03\x02\x4f" + b"BOOT" * 63
 FIRMWARE = b"APPLICATION" * 40
 BOOT_APP0 = b"\x01" * 32
 
@@ -32,7 +33,9 @@ case "${1:-}" in
     [ -e "$DINK_STUB_DIR/run.fail" ] && exit 1
     printf '%s' "${SCONSFLAGS:-}" > "$DINK_STUB_DIR/run.sconsflags"
     mkdir -p "$build_dir"
-    [ -e "$DINK_STUB_DIR/run.nowrite" ] || cp "$DINK_STUB_DIR"/prep/* "$build_dir/"
+    for image in "$DINK_STUB_DIR"/prep/*; do
+      grep -q -x -F "$(basename "$image")" "$DINK_STUB_DIR/run.skip" 2>/dev/null || cp "$image" "$build_dir/"
+    done
     ;;
   project)
     case "${2:-}" in
@@ -171,13 +174,16 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-_PIO = r"(^|[^A-Za-z0-9])(pio|platformio)\b.*(-t|--target)[ =]+(upload|erase)\b"
-_ESPTOOL_WORDS = ["write_" "flash", "write-" "flash", "erase_" "flash", "erase-" "flash", "erase_" "region"]
+# Every target that starts with upload or erase: uploadfs and erase_upload write too.
+_PIO = r"(^|[^A-Za-z0-9])(pio|platformio)\b.*(-t|--target)[ =]+(upload|erase)"
+_ESPTOOL_WORDS = ["write_" "flash", "write-" "flash", "erase_" "flash", "erase-" "flash", "erase_" "region",
+                  "erase-" "region"]
 _ESPTOOL = r"esptool(\.py)?\b.*\b(" + "|".join(_ESPTOOL_WORDS) + r")\b"
 
 
 def device_write_lines(text: str) -> list[str]:
-    return [line for line in text.splitlines() if re.search(_PIO, line) or re.search(_ESPTOOL, line)]
+    lines = text.replace("\\\n", " ").splitlines()
+    return [line for line in lines if re.search(_PIO, line) or re.search(_ESPTOOL, line)]
 
 
 class BuildTest(unittest.TestCase):
@@ -203,13 +209,44 @@ class BuildTest(unittest.TestCase):
                  "package_version": "4.0.0-rc1" if name == "boot_app0.bin" else None}
                 for name in IMAGES
             ],
-            "flash": {"mode": "qio", "freq": "80m", "size": "16MB"},
+            # The configuration says qio and the board file dio; the bootloader's header decides.
+            "flash": {"mode": "dio", "freq": "80m", "size": "16MB"},
             "commits": {"crossdink": fixture.head, "upstream": UPSTREAM, "sdk": fixture.sdk_head},
             "platform": "61.04.00-RC1",
             "tools": {"python": "3.13.1", "cmake": "3.31.2"},
         }
         self.assertEqual(json.loads(fixture.manifest().read_text(encoding="utf-8")), expected)
         self.assertIn("--cache-disable", (fixture.stub_dir / "run.sconsflags").read_text().split())
+        self.assertFalse((fixture.root / "build/dink/build.lock").exists())
+
+        with self.subTest("the mode follows the header"):
+            fixture = Fixture(self)
+            write(fixture.prep / "bootloader.bin", b"\xe9\x03\x03\x4f" + BOOTLOADER[4:])
+            result = fixture.build()
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            manifest = json.loads(fixture.manifest().read_text(encoding="utf-8"))
+            self.assertEqual(manifest["flash"], {"mode": "dout", "freq": "80m", "size": "16MB"})
+
+    def test_a_redirected_build_folder_is_refused(self):
+        fixture = Fixture(self)
+        fixture.plant_old_set()
+        fixture.env["PLATFORMIO_BUILD_DIR"] = (fixture.root / "elsewhere").as_posix()
+        result = fixture.build()
+        self.assertFailsWithoutManifest(fixture, result)
+        self.assertIn("build: PLATFORMIO_BUILD_DIR is set; unset it, the build folder must be .pio/build",
+                      result.stdout.splitlines())
+        self.assertEqual(stubs.calls(fixture.stub_dir, "pio"), [])
+
+    def test_a_second_build_in_the_worktree_is_refused(self):
+        fixture = Fixture(self)
+        lock = fixture.root / "build/dink/build.lock"
+        lock.mkdir(parents=True)
+        result = fixture.build()
+        self.assertFailsWithoutManifest(fixture, result)
+        self.assertIn("build: another build holds build/dink/build.lock; when none is running, remove that folder",
+                      result.stdout.splitlines())
+        self.assertEqual(stubs.calls(fixture.stub_dir, "pio"), [])
+        self.assertTrue(lock.is_dir())
 
     def test_the_build_is_the_last_pio_call(self):
         fixture = Fixture(self)
@@ -222,7 +259,7 @@ class BuildTest(unittest.TestCase):
             f"run -e {PIO_ENV}",
         ])
 
-    def test_local_override_is_refused_and_clears_the_old_set(self):
+    def test_local_override_is_refused_and_leaves_no_manifest(self):
         fixture = Fixture(self)
         fixture.plant_old_set()
         write(fixture.root / "platformio.local.ini", "[env]\n")
@@ -231,7 +268,7 @@ class BuildTest(unittest.TestCase):
         self.assertIn(OVERRIDE_MESSAGE, result.stdout.splitlines())
         self.assertEqual(stubs.calls(fixture.stub_dir, "pio"), [])
 
-    def test_failed_setup_check_clears_the_old_set(self):
+    def test_failed_setup_check_leaves_no_manifest(self):
         fixture = Fixture(self, setup_stub='echo "setup: cmake missing — expected 3.16 or newer"\nexit 1')
         fixture.plant_old_set()
         result = fixture.build()
@@ -250,11 +287,18 @@ class BuildTest(unittest.TestCase):
             self.assertFalse((fixture.out / name).exists(), name)
 
     def test_generated_images_must_be_regenerated(self):
-        fixture = Fixture(self)
-        for path in fixture.prep.iterdir():
-            write(fixture.build_dir / path.name, path.read_bytes())
-        write(fixture.stub_dir / "run.nowrite", "")
-        self.assertFailsWithoutManifest(fixture, fixture.build())
+        generated = ["bootloader.bin", "partitions.bin", "firmware.bin", "firmware.factory.bin"]
+        for name in generated:
+            with self.subTest(name):
+                fixture = Fixture(self)
+                self.assertEqual(sorted(path.name for path in fixture.prep.iterdir()), sorted(generated))
+                for path in fixture.prep.iterdir():
+                    write(fixture.build_dir / path.name, path.read_bytes())
+                write(fixture.stub_dir / "run.skip", name + "\n")
+                result = fixture.build()
+                self.assertFailsWithoutManifest(fixture, result)
+                self.assertTrue(stubs.calls(fixture.stub_dir, "pio"))
+                self.assertIn("flashset: ", result.stdout + result.stderr)
 
     def test_missing_application_source_fails(self):
         with self.subTest("no prog_path"):
@@ -315,7 +359,14 @@ class BuildTest(unittest.TestCase):
             other = fixture.core / "platforms/espressif32@other/boards" / f"{BOARD}.json"
             write(other, fixture.board_file.read_text(encoding="utf-8"))
 
-        for change in (no_platform, no_release_tag, no_frequency, two_platform_folders):
+        def bad_image_magic(fixture):
+            write(fixture.prep / "bootloader.bin", b"\x00" + BOOTLOADER[1:])
+
+        def bad_mode_byte(fixture):
+            write(fixture.prep / "bootloader.bin", BOOTLOADER[:2] + b"\x07" + BOOTLOADER[3:])
+
+        for change in (no_platform, no_release_tag, no_frequency, two_platform_folders, bad_image_magic,
+                       bad_mode_byte):
             with self.subTest(change.__name__):
                 fixture = Fixture(self)
                 change(fixture)
@@ -331,9 +382,14 @@ class BuildTest(unittest.TestCase):
             "dink_pio run -e x -t " + "erase",
             "python -m esptool --chip auto write_" + "flash 0x0 a.bin",
             "esptool.py erase_" + "region 0x0 0x1000",
+            "esptool.py erase-" + "region 0x0 0x1000",
+            "pio run -e x -t " + "uploadfs",
+            "pio run -e x -t " + "erase_upload",
         ]
         for line in forbidden:
             self.assertEqual(device_write_lines("echo first\n" + line + "\n"), [line])
+        continued = "pio run -e x \\\n  --target " + "upload\n"
+        self.assertEqual(len(device_write_lines("echo first\n" + continued)), 1)
         self.assertEqual(device_write_lines('# never upload from here\necho "no upload step"\n'), [])
         tracked = git(REPO, "ls-files", "tools/dink").splitlines()
         self.assertIn("tools/dink/build", tracked)

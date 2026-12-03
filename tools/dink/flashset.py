@@ -123,7 +123,27 @@ def megahertz(value: str) -> str:
     return f"{int(text) // 1_000_000}m"
 
 
-def flash_and_platform(config: list, core_dir: str) -> tuple[dict, str]:
+FLASH_MODES = {0: "qio", 1: "qout", 2: "dio", 3: "dout"}
+
+
+def image_flash_mode(path: Path) -> str:
+    """The mode in the ESP image header, which is what the build really produced.
+
+    The platform rewrites a configured qio to dio for some images, so the
+    configuration cannot answer for the set.
+    """
+    if not path.is_file():
+        fail(f"the build did not write {path}")
+    with open(path, "rb") as handle:
+        header = handle.read(4)
+    if len(header) < 4 or header[0] != 0xE9:
+        fail(f"{path} is not an ESP image")
+    if header[2] not in FLASH_MODES:
+        fail(f"{path} has unknown flash mode byte {header[2]:#04x}")
+    return FLASH_MODES[header[2]]
+
+
+def flash_and_platform(config: list, core_dir: str, bootloader: Path) -> tuple[dict, str]:
     sections = {name: dict(options) for name, options in config}
     section = sections.get(f"env:{PIO_ENV}")
     if section is None:
@@ -149,7 +169,7 @@ def flash_and_platform(config: list, core_dir: str) -> tuple[dict, str]:
         return value
 
     flash = {
-        "mode": setting("mode", "board_build.flash_mode", "build", "flash_mode"),
+        "mode": image_flash_mode(bootloader),
         "freq": megahertz(setting("frequency", "board_build.f_flash", "build", "f_flash")),
         "size": setting("size", "board_upload.flash_size", "upload", "flash_size"),
     }
@@ -179,7 +199,9 @@ def main() -> None:
         fail(f"the metadata has no key {PIO_ENV}")
     images = metadata_images(metadata)
     images["firmware.bin"] = application(metadata, images["partitions.bin"][1])
-    flash, platform = flash_and_platform(load_json(options.config, "["), options.core_dir)
+    flash, platform = flash_and_platform(
+        load_json(options.config, "["), options.core_dir, images["bootloader.bin"][1]
+    )
 
     OUT.mkdir(parents=True, exist_ok=True)
     entries = []

@@ -11,6 +11,7 @@ PIO_ENV=metalio_eink4_plus
 OUT=build/dink/firmware
 LOGS=build/dink/logs
 BUILD_DIR=".pio/build/$PIO_ENV"
+LOCK=build/dink/build.lock
 
 rm -f "$OUT/manifest.json"
 
@@ -18,6 +19,19 @@ if [ -e platformio.local.ini ]; then
   echo "build: platformio.local.ini is present; remove it or move the override under tools/dink/"
   exit 1
 fi
+# The stale images are deleted in $BUILD_DIR, so the build must write there.
+if [ -n "${PLATFORMIO_BUILD_DIR:-}" ]; then
+  echo "build: PLATFORMIO_BUILD_DIR is set; unset it, the build folder must be .pio/build"
+  exit 1
+fi
+
+# Two builds in one worktree would publish a manifest over each other's images.
+mkdir -p build/dink
+if ! mkdir "$LOCK" 2>/dev/null; then
+  echo "build: another build holds $LOCK; when none is running, remove that folder"
+  exit 1
+fi
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
 mkdir -p "$LOGS"
 if ! bash "$DINK_ROOT/tools/dink/setup" --check >"$LOGS/setup.log" 2>&1; then

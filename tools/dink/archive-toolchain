@@ -76,10 +76,12 @@ cp -R "$CORE_DIR"/platforms/. "$folder/platforms/" || die "copying the platform 
 package_names=$(tr -d '\r' <"$PACKAGES" | sed -E 's/ @ .*$//' | grep -E '^(framework|tool|toolchain|contrib)-')
 missing=""
 for name in $package_names; do
+  # Judged by the source: a same-day retry finds the earlier run's copy in $folder.
   if [ -d "$CORE_DIR/packages/$name" ]; then
     cp -R "$CORE_DIR/packages/$name" "$folder/packages/" || die "copying the package $name failed"
+  else
+    missing="$missing $name"
   fi
-  [ -d "$folder/packages/$name" ] || missing="$missing $name"
 done
 [ -z "$missing" ] || die "missing platform packages:$missing"
 package_count=$(wc -w <<<"$package_names")
