@@ -23,9 +23,12 @@ env:
   SDK_HTTPS: https://github.com/${{ github.repository_owner }}/crossdink-freeink-sdk
   SDK_SSH: git@github.com:${{ github.repository_owner }}/crossdink-freeink-sdk
 
-# The first six steps of check, build and baseline are one preamble. Each step
+# The first seven steps of check, build and baseline are one preamble. Each step
 # is anchored where it first appears and repeated by alias, because a shared
 # local action would have to live outside the additive roots.
+#
+# The deploy key's agent socket is a step output, never a job-wide variable:
+# only the steps that fetch from the SDK fork name it in their `env`.
 
 jobs:
   changes:
@@ -67,15 +70,21 @@ jobs:
       - *checkout
       - &sdk_ssh
         name: Reach the SDK fork over SSH
+        id: sdk_ssh
         env:
           SDK_DEPLOY_KEY: ${{ secrets.SDK_DEPLOY_KEY }}
         run: |
           eval "$(ssh-agent -s)" >/dev/null
           ssh-add -q - <<<"$SDK_DEPLOY_KEY"
-          echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >>"$GITHUB_ENV"
+          echo "sock=$SSH_AUTH_SOCK" >>"$GITHUB_OUTPUT"
           mkdir -p ~/.ssh
           echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >>~/.ssh/known_hosts
           git config --global url."$SDK_SSH".insteadOf "$SDK_HTTPS"
+      - &sdk_checkout
+        name: Check out the SDK submodule
+        env:
+          SSH_AUTH_SOCK: ${{ steps.sdk_ssh.outputs.sock }}
+        run: git submodule update --init --recursive
       - &python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -88,11 +97,18 @@ jobs:
       - &cache_googletest
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: build/test/_deps/googletest-src
-          key: googletest-${{ runner.os }}-${{ hashFiles('test/CMakeLists.txt') }}
+          # The subbuild holds the clone stamp; without it FetchContent clones again.
+          path: |
+            build/test/_deps/googletest-src
+            build/test/_deps/googletest-subbuild
+          key: googletest-2-${{ runner.os }}-${{ hashFiles('test/CMakeLists.txt') }}
       - &setup
         run: bash tools/dink/setup
-      - run: bash tools/dink/check
+      - name: Run the checks
+        env:
+          # The audit step fetches the SDK fork.
+          SSH_AUTH_SOCK: ${{ steps.sdk_ssh.outputs.sock }}
+        run: bash tools/dink/check
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -107,6 +123,7 @@ jobs:
     steps:
       - *checkout
       - *sdk_ssh
+      - *sdk_checkout
       - *python
       - *cache_platformio
       - *cache_googletest
@@ -126,24 +143,30 @@ jobs:
           if-no-files-found: error
 
   baseline:
+    # Only the event that adds the label measures, not every later push to a labelled pull request.
     if: >-
-      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'baseline')) ||
+      (github.event_name == 'pull_request' && github.event.action == 'labeled' &&
+      github.event.label.name == 'baseline') ||
       (github.event_name == 'workflow_dispatch' && inputs.baseline)
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - *checkout
       - *sdk_ssh
+      - *sdk_checkout
       - *python
       - *cache_platformio
       - *cache_googletest
       - *setup
-      - name: Measure the untouched upstream base
+      - name: Check out the untouched upstream base
+        env:
+          SSH_AUTH_SOCK: ${{ steps.sdk_ssh.outputs.sock }}
         run: |
           base=$(sed -n 's/^upstream: \([0-9a-f]\{40\}\)$/\1/p' docs/upstream-hooks.md)
           git worktree add --detach "$RUNNER_TEMP/base" "$base"
           git -C "$RUNNER_TEMP/base" submodule update --init --recursive
-          bash tools/dink/check --measure --tree "$RUNNER_TEMP/base" --report "$RUNNER_TEMP/linux-baseline.md"
+      - name: Measure the untouched upstream base
+        run: bash tools/dink/check --measure --tree "$RUNNER_TEMP/base" --report "$RUNNER_TEMP/linux-baseline.md"
       - name: Record the Linux package set
         if: always()
         run: .venv/bin/python -m pip freeze >"$RUNNER_TEMP/linux-freeze.txt"
@@ -151,6 +174,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-baseline
+          # The step logs hold the failure text the baseline notes need.
           path: |
             ${{ runner.temp }}/linux-baseline.md
             ${{ runner.temp }}/linux-freeze.txt
+            build/dink/logs/measure
