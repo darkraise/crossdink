@@ -12,7 +12,7 @@ from tools.dink.tests import stubs
 REPO = Path(__file__).resolve().parents[3]
 STEPS = ["tools", "format", "static", "host-tests", "audit", "script-tests"]
 SDK_URL = "https://github.com/alice/crossdink-freeink-sdk.git"
-COPIED = ("check", "baseline.py", "env.sh", "pio_launch.py", "hooks-audit")
+COPIED = ("check", "baseline.py", "roots.py", "env.sh", "pio_launch.py", "hooks-audit")
 
 PIO_STUB = """
 case "${1:-} ${2:-}" in
@@ -35,6 +35,17 @@ fi
 exit 0
 """
 NINJA_STUB = """
+case " $* " in
+  *" -n "*)
+    for last; do :; done
+    if grep -q -x -F "$last" "$DINK_STUB_DIR/ninja.dirty" 2>/dev/null; then
+      echo "[1/1] Linking CXX executable $last"
+    else
+      echo "ninja: no work to do."
+    fi
+    exit 0
+    ;;
+esac
 echo "all: phony"
 echo "parser/CMakeFiles/alpha_test.dir/AlphaTest.cpp.o: CXX_COMPILER__alpha_test_"
 echo "parser/alpha_test: CXX_EXECUTABLE_LINKER__alpha_test_"
@@ -43,6 +54,7 @@ echo "$DINK_ROOT/build/test/parser/alpha_test_abc_tests.cmake: CXX_EXECUTABLE_LI
 echo "zip/beta_test: CXX_EXECUTABLE_LINKER__beta_test_"
 """
 CTEST_STUB = """
+{ pwd -W 2>/dev/null || pwd; } >> "$DINK_STUB_DIR/ctest.dirs"
 case " $* " in
   *" --show-only=json-v1 "*)
     cat "$DINK_STUB_DIR/ctest.json"
@@ -97,7 +109,8 @@ def write(path: Path, text: str) -> None:
 
 class Fixture:
     def __init__(self, test, *, entries=(), platform="linux", setup_stub="exit 0", clang_format="exit 0",
-                 sentinel_fails=False, gitmodules_url=SDK_URL, sdk_on_origin=True):
+                 sentinel_fails=False, gitmodules_url=SDK_URL, sdk_on_origin=True, sdk_branch_deleted=False,
+                 roots=()):
         self.root = Path(tempfile.mkdtemp(prefix="dink-check-"))
         self.side = Path(tempfile.mkdtemp(prefix="dink-check-side-"))
         test.addCleanup(stubs.remove, self.root)
@@ -117,6 +130,13 @@ class Fixture:
         git(self.sdk, "config", "remote.origin.url", SDK_URL)
         git(self.sdk, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
         git(self.sdk, "config", f"url.{bare}.insteadOf", SDK_URL)
+        if sdk_branch_deleted:
+            # The pin is held by one origin branch, which is deleted after this clone fetched it.
+            write(self.sdk / "sdk.txt", "on a branch that goes away\n")
+            git(self.sdk, "commit", "-q", "-am", "branch only")
+            git(self.sdk, "push", "-q", "origin", "HEAD:refs/heads/gone")
+            git(self.sdk, "fetch", "-q", "origin")
+            subprocess.run(["git", "-C", bare, "update-ref", "-d", "refs/heads/gone"], check=True, capture_output=True)
 
         write(self.root / "test/CMakeLists.txt", "cmake_minimum_required(VERSION 3.20)\n")
         write(self.root / ".gitignore", "/build/\n")
@@ -138,7 +158,8 @@ class Fixture:
         notes = "".join(f"| {' | '.join(entry)} | upstream fails here |\n" for entry in entries)
         write(self.root / "docs/upstream-hooks.md",
               f"# Upstream hooks\n\n## Base\n\nupstream: {base}\nsdk: {'2' * 40}\npre-merge-main: {'3' * 40}\n\n"
-              "## Additive roots\n\n- `tools/dink/`\n- `src/dink/`\n- `docs/upstream-hooks.md`\n\n"
+              "## Additive roots\n\n- `tools/dink/`\n- `src/dink/`\n- `docs/upstream-hooks.md`\n"
+              + "".join(f"- `{root}`\n" for root in roots) + "\n"
               "## Hooks\n\n| Path | Kind | Reason |\n|---|---|---|\n\n"
               "## Baseline notes\n\n| Platform | Kind | Name | Failure |\n|---|---|---|---|\n" + notes)
         git(self.root, "add", "tools", "docs")
@@ -214,9 +235,18 @@ class CheckTest(unittest.TestCase):
         self.assertTrue((fixture.stub_dir / "sentinel.ran").is_file())
         self.assertEqual(git(fixture.root, "status", "--porcelain"), before)
         interpreter = sys.executable.replace("\\", "/")
-        self.assertIn(f"-DPython3_EXECUTABLE={interpreter}", fixture.calls("cmake", "-S ")[0].split())
+        self.assertTrue(fixture.calls("cmake", "-S ")[0].endswith(f" -DPython3_EXECUTABLE={interpreter}"))
         environment = (fixture.stub_dir / "ctest.env").read_text().splitlines()
         self.assertEqual(environment, ["1 utf-8"])
+        logs = fixture.root / "build/dink/logs"
+        self.assertEqual((logs / "target-paths.txt").read_text().splitlines(),
+                         ["alpha_test parser/alpha_test", "beta_test zip/beta_test"])
+        self.assertEqual((logs / "test-owners.txt").read_text().splitlines(),
+                         ["Parser.One alpha_test", "Zip.One beta_test"])
+        self.assertEqual(
+            fixture.calls("pio", "check "),
+            ["check -e metalio_eink4_plus --fail-on-defect low --fail-on-defect medium --fail-on-defect high"
+             " --flags --a --b"])
 
     def test_failing_setup_reports_both_lines(self):
         fixture = Fixture(self, setup_stub="exit 1")
@@ -230,6 +260,12 @@ class CheckTest(unittest.TestCase):
         write(fixture.root / "src/dink/bad.cpp", "int  bad;\n")
         self.assertFailsAt(fixture.check(), "format")
         self.assertEqual(fixture.calls("pio", "check "), [])
+
+    def test_misformatted_file_with_a_non_ascii_name_fails_format(self):
+        name = "src/dink/Ti\u1ebfngVi\u1ec7t.cpp"
+        fixture = Fixture(self, clang_format=BAD_FORMAT_STUB.replace("BAD", name))
+        write(fixture.root / name, "int  bad;\n")
+        self.assertFailsAt(fixture.check(), "format")
 
     def test_format_file_entry_skips_that_file_on_its_platform(self):
         stub = BAD_FORMAT_STUB.replace("BAD", "src/x.cpp")
@@ -271,6 +307,14 @@ class CheckTest(unittest.TestCase):
         self.assertFailsAt(another.check(), "host-tests")
         self.assertIn("not in the baseline: alpha_test", another.log("host-tests"))
 
+    def test_stale_executable_of_a_failed_build_counts_as_unbuilt(self):
+        fixture = Fixture(self, entries=[("linux", "build-target", "beta_test")])
+        fixture.build_removes(fixture.root, "beta_test")
+        write(fixture.stub_dir / "ninja.dirty", "parser/alpha_test\n")
+        self.assertFailsAt(fixture.check(), "host-tests")
+        self.assertTrue(fixture.executable(fixture.root, "alpha_test").is_file())
+        self.assertIn("not in the baseline: alpha_test", fixture.log("host-tests"))
+
     def test_discovery_crash_counts_as_unbuilt(self):
         unlisted = Fixture(self)
         unlisted.discovery_crashes(unlisted.root)
@@ -304,6 +348,18 @@ class CheckTest(unittest.TestCase):
         fixture = Fixture(self, sdk_on_origin=False)
         self.assertFailsAt(fixture.check(), "audit")
         self.assertIn("is on no origin ref", fixture.log("audit"))
+
+    def test_audit_step_fails_when_the_sdk_branch_holding_the_pin_was_deleted(self):
+        fixture = Fixture(self, sdk_branch_deleted=True)
+        self.assertFailsAt(fixture.check(), "audit")
+        self.assertIn("is on no origin ref", fixture.log("audit"))
+
+    def test_baseline_entry_under_an_additive_root_fails_audit(self):
+        entries = [("linux", "test", "Parser.One"), ("linux", "build-target", "alpha_test")]
+        fixture = Fixture(self, entries=entries, roots=("test/parser/",))
+        self.assertFailsAt(fixture.check(), "audit")
+        for entry in entries:
+            self.assertIn(f"baseline: additive-root: {' '.join(entry)}", fixture.log("audit").splitlines())
 
     def test_audit_step_fails_on_another_owners_sdk(self):
         other = "https://github.com/mallory/crossdink-freeink-sdk.git"
@@ -339,6 +395,22 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(self.static_flags("append", entries), "--suppress=*:src/x.cpp")
         self.assertIsNone(self.static_flags("append", []))
 
+    def test_static_fails_on_a_defect_or_an_unreadable_configuration(self):
+        defect = Fixture(self)
+        write(defect.stub_dir / "check.fail", "")
+        self.assertFailsAt(defect.check(), "static")
+        self.assertEqual(defect.calls("cmake"), [])
+
+        other_env = [["env:other", [["check_flags", ["--a"]]]]]
+        no_flags = [["env:metalio_eink4_plus", [["check_tool", ["cppcheck"]]]]]
+        for name, text in (("no_env", json.dumps(other_env)), ("no_check_flags", json.dumps(no_flags)),
+                           ("not_json", "pio crashed\n")):
+            with self.subTest(name):
+                fixture = Fixture(self, entries=[("linux", "cppcheck-file", "src/x.cpp")])
+                write(fixture.stub_dir / "config.json", text)
+                self.assertFailsAt(fixture.check(), "static")
+                self.assertEqual(fixture.calls("pio", "check "), [])
+
     def test_script_tests_step_propagates_failure(self):
         fixture = Fixture(self, sentinel_fails=True)
         self.assertFailsAt(fixture.check(), "script-tests")
@@ -368,7 +440,11 @@ class CheckTest(unittest.TestCase):
         self.assertIn(f"-d {where}", fixture.calls("pio", "run ")[0])
         self.assertIn(f"-S {where}/test -B {where}/build/test", fixture.calls("cmake", "-S ")[0])
         self.assertTrue(fixture.calls("cmake", f"--build {where}/build/test"))
-        self.assertIn(f"--test-dir {where}/build/test", fixture.ctest_runs()[0])
+        directories = (fixture.stub_dir / "ctest.dirs").read_text().splitlines()
+        self.assertEqual(len(directories), 2)
+        for directory in directories:
+            self.assertTrue(Path(directory).samefile(tree / "build/test"), directory)
+        self.assertNotIn("--test-dir", "".join(fixture.calls("ctest")))
         self.assertTrue(fixture.calls("clang-format"))
 
         text = report.read_text(encoding="utf-8")
@@ -380,6 +456,36 @@ class CheckTest(unittest.TestCase):
         self.assertIn("- `lib/b.cpp`: Another thing [otherId]", text)
         self.assertRegex(text, r"Executables that failed to build \(1\):\n\n- `beta_test`\n")
         self.assertRegex(text, r"Failing tests \(1\):\n\n- `Zip\.One`\n")
+
+    def test_measure_applies_no_baseline_entry(self):
+        entries = [("linux", "test", "Zip.One"), ("linux", "cppcheck-file", "src/x.cpp"),
+                   ("linux", "format-file", "src/x.cpp")]
+        fixture = Fixture(self, entries=entries)
+        tree = fixture.side / "tree"
+        init(tree)
+        write(tree / "src/x.cpp", "int x;\n")
+        write(tree / "test/CMakeLists.txt", "cmake_minimum_required(VERSION 3.20)\n")
+        git(tree, "add", "src", "test")
+        fixture.use_tree(tree)
+        report = fixture.side / "report.md"
+        result = fixture.check("--measure", "--tree", tree.as_posix(), "--report", report.as_posix())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("--suppress", fixture.calls("pio", "check ")[0])
+        self.assertNotIn(" -E ", fixture.ctest_runs()[0] + " ")
+        self.assertTrue([call for call in fixture.calls("clang-format") if "src/x.cpp" in call.split()])
+
+    def test_measure_fails_format_outside_a_git_work_tree(self):
+        fixture = Fixture(self)
+        tree = fixture.side / "plain"
+        write(tree / "src/x.cpp", "int x;\n")
+        write(tree / "test/CMakeLists.txt", "cmake_minimum_required(VERSION 3.20)\n")
+        fixture.use_tree(tree)
+        fixture.env["GIT_CEILING_DIRECTORIES"] = fixture.side.as_posix()
+        report = fixture.side / "report.md"
+        result = fixture.check("--measure", "--tree", tree.as_posix(), "--report", report.as_posix())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertRegex(report.read_text(encoding="utf-8"), r"(?m)^\| format \| .* \| fail \| \d+ \|$")
+        self.assertEqual(fixture.calls("clang-format"), [])
 
 
 if __name__ == "__main__":

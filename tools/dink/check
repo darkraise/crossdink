@@ -78,12 +78,15 @@ step_tools() {
 step_format() {
   local listed="$DINK_ROOT/$WORK/listed-format.txt"
   baseline_names format-file >"$listed"
+  local files="$DINK_ROOT/$WORK/format-files.bin"
   cd "$TREE" || return 1
-  git ls-files --cached --others --exclude-standard | tr -d '\r' |
-    grep -E '\.(c|cpp|h|hpp)$' |
-    grep -v -E '^(lib/EpdFont/builtinFonts/|lib/Epub/Epub/hyphenation/generated/|lib/uzlib/|lib/miniz/third_party/)' |
-    grep -v -x -F -f "$listed" |
-    xargs -r -d '\n' clang-format --dry-run -Werror
+  # Its own statement, so a failing git fails the step, and NUL-separated,
+  # so a non-ASCII name arrives unquoted.
+  git ls-files -z --cached --others --exclude-standard >"$files" || return 1
+  grep -z -E '\.(c|cpp|h|hpp)$' <"$files" |
+    grep -z -v -E '^(lib/EpdFont/builtinFonts/|lib/Epub/Epub/hyphenation/generated/|lib/uzlib/|lib/miniz/third_party/)' |
+    grep -z -v -x -F -f "$listed" |
+    xargs -r -0 clang-format --dry-run -Werror
 }
 
 JOIN_CHECK_FLAGS='
@@ -91,7 +94,9 @@ import json, sys
 text = sys.stdin.read()
 start = text.find("[")
 sections = dict((name, dict(options)) for name, options in json.loads(text[start:]))
-value = sections.get("env:" + sys.argv[1], {}).get("check_flags", [])
+value = sections.get("env:" + sys.argv[1], {}).get("check_flags")
+if value is None:
+    sys.exit("check: the project configuration has no check_flags for env:" + sys.argv[1])
 print(" ".join(" ".join([value] if isinstance(value, str) else value).split()))
 '
 
@@ -103,7 +108,8 @@ step_static() {
   done < <(baseline_names cppcheck-file)
   if [ "$DINK_CHECK_FLAGS_MODE" = replace ]; then
     dink_pio project config "${project[@]}" --json-output >"$WORK/check-config.json" || return 1
-    configured=$(python -c "$JOIN_CHECK_FLAGS" "$PIO_ENV" <"$WORK/check-config.json" | tr -d '\r') || return 1
+    configured=$(python -c "$JOIN_CHECK_FLAGS" "$PIO_ENV" <"$WORK/check-config.json") || return 1
+    configured=${configured//$'\r'/}
     suppressions="$configured$suppressions"
   fi
   suppressions=${suppressions# }
@@ -113,7 +119,7 @@ step_static() {
 }
 
 step_host_tests() {
-  local build="$TREE/build/test" interpreter built=0 exclude=()
+  local build="$TREE/build/test" interpreter built=0 exclude=() output
   # Three upstream Python tests fail only under code page 1252.
   export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
   # Otherwise CMake picks the newest system Python, outside the 3.13 pin.
@@ -123,7 +129,16 @@ step_host_tests() {
   ninja -C "$build" -t targets all >"$WORK/ninja-targets.txt" || return 1
   # Judged per executable below; the exit code only says that something failed.
   cmake --build "$build" -- -k 0 || built=$?
-  ctest --test-dir "$build" --show-only=json-v1 >"$WORK/ctest.json" || return 1
+  # A failed compile leaves the executable of an earlier build on disk, so
+  # after a failed build each executable is asked whether it is up to date.
+  : >"$WORK/stale-executables.txt"
+  if [ "$built" != 0 ]; then
+    while IFS= read -r output; do
+      ninja -C "$build" -n "$output" | grep -q 'no work to do' || printf '%s\n' "$output" >>"$WORK/stale-executables.txt"
+    done < <(tr -d '\r' <"$WORK/ninja-targets.txt" | sed -n -E 's/^(.*): [^ ]*EXECUTABLE_LINKER[^ ]*$/\1/p' | grep -v '\.cmake$')
+  fi
+  # `ctest --test-dir` needs CMake 3.20; setup accepts 3.16.
+  (cd "$build" && ctest --show-only=json-v1) >"$WORK/ctest.json" || return 1
   baseline_names build-target >"$WORK/listed-targets.txt"
   baseline_names test >"$WORK/listed-tests.txt"
   python - "$build" "$WORK" "$APPLY_BASELINE" "$built" <<'EOF' || return 1
@@ -155,15 +170,29 @@ tests = json.loads(text[text.find("{"):]).get("tests", [])
 # A crash in the post-link test discovery fails the link step but leaves the
 # executable on disk; CMake then registers <name>_NOT_BUILT in place of its tests.
 placeholders = {test["name"][: -len("_NOT_BUILT")] for test in tests if test["name"].endswith("_NOT_BUILT")}
-failed = sorted(name for name, path in executables.items() if not path.is_file() or name in placeholders)
+stale = {re.sub(r"\.exe$", "", os.path.basename(output)) for output in lines("stale-executables.txt")}
+failed = sorted(
+    name for name, path in executables.items() if not path.is_file() or name in placeholders or name in stale
+)
 excluded = set(lines("listed-tests.txt"))
+owners = {}
 for test in tests:
     name, command = test["name"], test.get("command") or [None]
     owner = by_path.get(key(command[0])) if command[0] else None
     if owner is None and name.endswith("_NOT_BUILT"):
         owner = name[: -len("_NOT_BUILT")]
+    if owner is not None:
+        owners[name] = owner
     if apply_baseline and owner in failed:
         excluded.add(name)
+
+
+def inside_build(path):
+    try:
+        relative = os.path.relpath(path, build).replace(os.sep, "/")
+    except ValueError:
+        return None
+    return None if relative == ".." or relative.startswith("../") else relative
 
 
 def write(name, values):
@@ -173,6 +202,11 @@ def write(name, values):
 
 write("targets.txt", sorted(executables))
 write("tests.txt", sorted(test["name"] for test in tests))
+# The audit step maps a baseline entry to its source directory through these.
+write("target-paths.txt", sorted(
+    f"{name} {inside_build(path)}" for name, path in executables.items() if inside_build(path) is not None
+))
+write("test-owners.txt", sorted(f"{name} {owner}" for name, owner in owners.items()))
 write("failed-executables.txt", failed)
 pattern = "^(" + "|".join(re.escape(name) for name in sorted(excluded)) + ")$"
 write("ctest-exclude.txt", [pattern] if excluded and apply_baseline else [])
@@ -188,7 +222,7 @@ if apply_baseline and unlisted:
     sys.exit(1)
 EOF
   [ ! -s "$WORK/ctest-exclude.txt" ] || exclude=(-E "$(tr -d '\r\n' <"$WORK/ctest-exclude.txt")")
-  ctest --test-dir "$build" --output-on-failure -j 8 "${exclude[@]}"
+  (cd "$build" && ctest --output-on-failure -j 8 "${exclude[@]}")
 }
 
 audit_fail() {
@@ -199,7 +233,8 @@ audit_fail() {
 step_audit() {
   local owner expected url commit
   python tools/dink/baseline.py validate --record docs/upstream-hooks.md --platform "$DINK_PLATFORM" \
-    --targets "$LOGS/targets.txt" --tests "$LOGS/tests.txt" || return 1
+    --targets "$LOGS/targets.txt" --tests "$LOGS/tests.txt" \
+    --target-paths "$LOGS/target-paths.txt" --test-owners "$LOGS/test-owners.txt" || return 1
   python tools/dink/hooks-audit || return 1
 
   # git config, never `git remote get-url`: that one applies insteadOf rewrites.
@@ -211,7 +246,7 @@ step_audit() {
   url=$(git -C freeink-sdk config --get remote.origin.url | tr -d '\r')
   [ "$url" = "$expected" ] || audit_fail "the submodule's origin is $url, expected $expected" || return 1
 
-  git -C freeink-sdk fetch origin || audit_fail "fetching the submodule's origin failed" || return 1
+  git -C freeink-sdk fetch --prune origin || audit_fail "fetching the submodule's origin failed" || return 1
   commit=$(git ls-files -s freeink-sdk | tr -d '\r' | cut -d' ' -f2)
   [ -n "$commit" ] || audit_fail "the index has no freeink-sdk gitlink" || return 1
   [ -n "$(git -C freeink-sdk for-each-ref --contains "$commit" refs/remotes/origin/)" ] ||
@@ -282,7 +317,7 @@ COMMANDS = {
     "static": f"`pio check -e {pio_env} --fail-on-defect low --fail-on-defect medium --fail-on-defect high`, "
               "configured flags, no suppression entries",
     "host-tests": "`cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE=<python>`, "
-                  "`cmake --build build/test -- -k 0`, `ctest --test-dir build/test --output-on-failure -j 8`",
+                  "`cmake --build build/test -- -k 0`, `ctest --output-on-failure -j 8` in `build/test`",
     "build": f"`pio run -e {pio_env}`",
 }
 

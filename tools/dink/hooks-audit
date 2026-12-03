@@ -11,7 +11,9 @@ import re
 import subprocess
 import sys
 
-RECORD = "docs/upstream-hooks.md"
+from roots import additive_roots, sections, under_a_root
+
+RECORD ="docs/upstream-hooks.md"
 ABSENT = "000000"
 
 
@@ -19,18 +21,6 @@ def git(repo: str, *arguments: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["git", "-C", repo, *arguments], capture_output=True, text=True, encoding="utf-8"
     )
-
-
-def sections(text: str) -> dict[str, list[str]]:
-    found: dict[str, list[str]] = {}
-    current = None
-    for line in text.splitlines():
-        if line.startswith("## "):
-            current = line[3:].strip()
-            found[current] = []
-        elif current is not None:
-            found[current].append(line)
-    return found
 
 
 def parse_record(text: str) -> tuple[str | None, list[str], dict[str, str]]:
@@ -43,11 +33,7 @@ def parse_record(text: str) -> tuple[str | None, list[str], dict[str, str]]:
             base = match.group(1).strip()
             break
 
-    roots = []
-    for line in parts.get("Additive roots", []):
-        match = re.match(r"\s*[-*]\s+`([^`]+)`", line)
-        if match:
-            roots.append(match.group(1))
+    roots = additive_roots(parts)
 
     hooks = {}
     for line in parts.get("Hooks", []):
@@ -59,21 +45,6 @@ def parse_record(text: str) -> tuple[str | None, list[str], dict[str, str]]:
             continue
         hooks[cells[0]] = cells[1]
     return base, roots, hooks
-
-
-def component_matches(pattern: str, component: str) -> bool:
-    expression = "[^/]*".join(re.escape(piece) for piece in pattern.split("*"))
-    return re.fullmatch(expression, component) is not None
-
-
-def under_a_root(path: str, roots: list[str]) -> bool:
-    parts = path.split("/")
-    for root in roots:
-        wanted = root.rstrip("/").split("/")
-        depth_fits = len(parts) > len(wanted) if root.endswith("/") else len(parts) == len(wanted)
-        if depth_fits and all(component_matches(w, p) for w, p in zip(wanted, parts)):
-            return True
-    return False
 
 
 def base_problem(repo: str, base: str | None) -> str | None:

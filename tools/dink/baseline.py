@@ -6,10 +6,11 @@ Baseline notes of docs/upstream-hooks.md, and every row an entry.
 """
 
 import argparse
-import re
 import subprocess
 import sys
 from pathlib import Path
+
+from roots import additive_roots, sections, under_a_root
 
 DEFAULT = Path(__file__).resolve().parent / "baseline.txt"
 PLATFORMS = ("windows", "linux")
@@ -38,25 +39,9 @@ def parse(path) -> tuple[list[Entry], list[str]]:
     return entries, malformed
 
 
-def sections(text: str) -> dict[str, list[str]]:
-    found: dict[str, list[str]] = {}
-    current = None
-    for line in text.splitlines():
-        if line.startswith("## "):
-            current = line[3:].strip()
-            found[current] = []
-        elif current is not None:
-            found[current].append(line)
-    return found
-
-
 def parse_record(path) -> tuple[list[str], list[Entry]]:
     parts = sections(Path(path).read_text(encoding="utf-8"))
-    roots = []
-    for line in parts.get("Additive roots", []):
-        match = re.match(r"\s*[-*]\s+`([^`]+)`", line)
-        if match:
-            roots.append(match.group(1))
+    roots = additive_roots(parts)
     notes = []
     for line in parts.get("Baseline notes", []):
         line = line.strip()
@@ -69,19 +54,15 @@ def parse_record(path) -> tuple[list[str], list[Entry]]:
     return roots, notes
 
 
-def component_matches(pattern: str, component: str) -> bool:
-    expression = "[^/]*".join(re.escape(piece) for piece in pattern.split("*"))
-    return re.fullmatch(expression, component) is not None
-
-
-def under_a_root(path: str, roots: list[str]) -> bool:
-    parts = path.split("/")
-    for root in roots:
-        wanted = root.rstrip("/").split("/")
-        depth_fits = len(parts) > len(wanted) if root.endswith("/") else len(parts) == len(wanted)
-        if depth_fits and all(component_matches(w, p) for w, p in zip(wanted, parts)):
-            return True
-    return False
+def pairs(path, *, name_first: bool) -> dict[str, str]:
+    """Read `<name> <value>` lines; the field that may hold spaces comes last or first."""
+    found = {}
+    for line in read_lines(path) if path else []:
+        if " " not in line.strip():
+            continue
+        name, value = line.strip().split(" ", 1) if name_first else line.strip().rsplit(" ", 1)
+        found[name] = value
+    return found
 
 
 def tracked(path: str) -> bool:
@@ -106,11 +87,24 @@ def command_validate(options) -> int:
         if getattr(options, option)
     }
 
+    # build/test mirrors test/, so an executable's build path names its source directory.
+    target_paths = pairs(options.target_paths, name_first=True)
+    test_owners = pairs(options.test_owners, name_first=False)
+
+    def source_path(platform: str, kind: str, name: str) -> str | None:
+        if kind in PATH_KINDS:
+            return name
+        if platform != options.platform:
+            return None
+        target = name if kind == "build-target" else test_owners.get(name)
+        return "test/" + target_paths[target] if target in target_paths else None
+
     problems = [f"malformed: {line}" for line in malformed]
     for entry in entries:
         platform, kind, name = entry
         text = " ".join(entry)
-        if kind in PATH_KINDS and under_a_root(name, roots):
+        source = source_path(platform, kind, name)
+        if source is not None and under_a_root(source, roots):
             problems.append(f"additive-root: {text}")
             continue
         if entry not in notes:
@@ -144,6 +138,8 @@ def main() -> int:
     validator.add_argument("--platform", required=True, choices=PLATFORMS)
     validator.add_argument("--targets", metavar="FILE")
     validator.add_argument("--tests", metavar="FILE")
+    validator.add_argument("--target-paths", metavar="FILE")
+    validator.add_argument("--test-owners", metavar="FILE")
     validator.set_defaults(run=command_validate)
 
     for command in (lister, validator):

@@ -10,10 +10,10 @@ REPO = Path(__file__).resolve().parents[3]
 BASELINE = REPO / "tools/dink/baseline.py"
 
 
-def record(*notes: str) -> str:
+def record(*notes: str, roots=("tools/dink/",)) -> str:
     rows = "".join(f"| {' | '.join(note.split(' ', 2))} | upstream fails here |\n" for note in notes)
     return (
-        "# Upstream hooks\n\n## Additive roots\n\n- `tools/dink/`\n\n"
+        "# Upstream hooks\n\n## Additive roots\n\n" + "".join(f"- `{root}`\n" for root in roots) + "\n"
         "## Baseline notes\n\n| Platform | Kind | Name | Failure |\n|---|---|---|---|\n" + rows
     )
 
@@ -34,10 +34,10 @@ class BaselineTest(unittest.TestCase):
             capture_output=True, text=True, encoding="utf-8", cwd=cwd or self.directory, timeout=60,
         )
 
-    def validate(self, entries: list[str], notes: list[str], *extra: str, cwd=None):
+    def validate(self, entries: list[str], notes: list[str], *extra: str, cwd=None, roots=("tools/dink/",)):
         baseline = self.file("baseline.txt", "".join(line + "\n" for line in entries))
         return self.run_baseline(
-            "validate", "--baseline", baseline, "--record", self.file("record.md", record(*notes)),
+            "validate", "--baseline", baseline, "--record", self.file("record.md", record(*notes, roots=roots)),
             "--platform", "windows", *extra, cwd=cwd,
         )
 
@@ -61,6 +61,24 @@ class BaselineTest(unittest.TestCase):
         result = self.validate([entry], [entry])
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout.splitlines(), [f"baseline: additive-root: {entry}"])
+
+    def test_validate_additive_root_covers_targets_and_tests(self):
+        entries = ["windows build-target dink_home_test", "windows test DinkHome.Renders",
+                   "windows build-target parser_test", "linux build-target dink_home_test"]
+        result = self.validate(
+            entries, entries,
+            "--targets", self.file("targets.txt", "dink_home_test\nparser_test\n"),
+            "--tests", self.file("tests.txt", "DinkHome.Renders\n"),
+            "--target-paths", self.file("paths.txt", "dink_home_test dink/home/dink_home_test\n"
+                                                      "parser_test parser/parser_test\n"),
+            "--test-owners", self.file("owners.txt", "DinkHome.Renders dink_home_test\n"),
+            roots=("tools/dink/", "test/dink/"),
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.splitlines(), [
+            "baseline: additive-root: windows build-target dink_home_test",
+            "baseline: additive-root: windows test DinkHome.Renders",
+        ])
 
     def test_validate_requires_a_note_and_an_entry(self):
         entry = "windows build-target css_parser_test"
