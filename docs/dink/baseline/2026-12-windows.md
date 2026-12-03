@@ -278,7 +278,7 @@ Failing tests (5):
 
 ## Hand measurement (Task 1)
 
-The script's results above stand, and they agree with this earlier hand measurement: 7 executables fail to build and the static defect count is 0 in both. `BookMetadataCacheTest` compiles and links, but it crashes (exit code 0xc0000374) in the post-link `gtest_discover_tests` run on every Windows build, so CMake registers `BookMetadataCacheTest_NOT_BUILT` in place of its tests. The executable file stays on disk (the hand measurement's note below that Ninja deletes it is wrong), so `check` counts an executable as failed when its file is absent or CTest lists `<name>_NOT_BUILT` for it. The notes below (causes, `check-flags-mode`, inventory facts) are from the hand measurement.
+The script's results above stand, and they agree with this earlier hand measurement: 7 executables fail to build and the static defect count is 0 in both. `BookMetadataCacheTest` compiles and links, but it crashes (exit code 0xc0000374) in the post-link `gtest_discover_tests` run on every Windows build, so CMake registers `BookMetadataCacheTest_NOT_BUILT` in place of its tests. The executable file stays on disk, so `check` counts an executable as failed when its file is absent or CTest lists `<name>_NOT_BUILT` for it. The notes below (causes, `check-flags-mode`, inventory facts) are from the hand measurement.
 
 Each was run on its own, logged and timed. Failures here are upstream's and are recorded, not fixed.
 
@@ -317,7 +317,7 @@ The host compiler is MSYS2 UCRT64 gcc 16.2.0; `ucrt64/bin` was put first on `PAT
 | `GifSupportTest` | `test/gif_support/GifDecoderTest.cpp:38:37:` the same error |
 | `GifBmpTest` | `test/gif_support/GifBmpTest.cpp:53:37:` the same error |
 | `BmpToBmpTest` | `test/bmp_to_bmp/BmpToBmpTest.cpp:75:37:` the same error |
-| `BookMetadataCacheTest` | It compiles and links; the post-link test discovery then runs it and it crashes: `GoogleTestAddTests.cmake:233: Error running test executable ... Result: Exit code 0xc0000374` (heap corruption). Ninja deletes the output, so the file is absent. |
+| `BookMetadataCacheTest` | It compiles and links; the post-link test discovery then runs it and it crashes: `GoogleTestAddTests.cmake:233: Error running test executable ... Result: Exit code 0xc0000374` (heap corruption). The executable stays on disk and CMake registers `BookMetadataCacheTest_NOT_BUILT`. |
 
 CTest reports each as a `<name>_NOT_BUILT` test with result `Not Run`.
 

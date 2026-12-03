@@ -7,13 +7,14 @@ Do not use PowerShell: the scripts need Git's `bash`.
 
 ```bash
 git clone -c core.autocrlf=false -c core.longpaths=true --branch feat/crossdink https://github.com/darkraise/crossdink.git
+cd crossdink
 ```
 
 - Do not pass `--recursive`. `setup` initialises the submodules itself, after
   any URL rewrite it needs.
-- `--branch feat/crossdink` is needed until the programme branch reaches
-  `main`. Without `--branch`, a clone checks out `upstream`, the repository's
-  default branch, which is the untouched upstream mirror.
+- A clone always needs `--branch`: `feat/crossdink` now, `main` once the
+  programme branch has merged. Without it, a clone checks out `upstream`, the
+  repository's default branch, which stays the untouched upstream mirror.
 
 ## Setup
 

@@ -68,13 +68,24 @@ Failures that upstream itself has on the recorded base, one row per entry of
 ## Merge checklist
 
 1. Fetch the SDK's upstream and push it to `crossdink-freeink-sdk`, so every
-   commit the new upstream tip can pin exists there.
+   commit the new upstream tip can pin exists there. If no branch holds the
+   pinned commit (it may exist only on a pull-request ref), push it to the
+   fork as `pinned/<source>`, as `pinned/upstream-pr-166` was.
 2. Fetch upstream. If the update is not a fast-forward, reset the `upstream`
    mirror branch to the new tip; never merge into the mirror.
 3. Merge the new tip into a `merge/upstream-<date>` branch, never directly
    into `main`.
-4. Before pushing the merge branch, list the workflow files the new tip adds;
-   if there are any, register and disable them before any pull request exists.
+4. Before pushing the merge branch, list the workflow files the new tip adds
+   under `.github/workflows/`. If there are any: switch Actions off
+   (`gh api -X PUT repos/<owner>/crossdink/actions/permissions -F enabled=false`);
+   push the `upstream` mirror branch, which is the repository's default
+   branch and so the branch whose files GitHub registers; list the workflows
+   with `gh api repos/<owner>/crossdink/actions/workflows` and disable each
+   new one with `gh workflow disable <file>`; then switch Actions on
+   (`-F enabled=true`). If a new workflow cannot be listed or disabled while
+   Actions is off, switch Actions on and disable it at once. Push the merge
+   branch only when `gh workflow list --all` shows every upstream workflow
+   disabled, and before any pull request exists.
 5. Update the recorded base, re-run the baseline measurement on the new base
    and prune entries that now pass, run both gates, and merge into `main` only
    when both are green. A merge that has reached `main` is never reverted
