@@ -300,6 +300,24 @@ class SetupInstallTest(unittest.TestCase):
                 for item in ITEMS:
                     self.assertEqual(len(ok_lines(second.stdout, item)), 1, f"{item}:\n{second.stdout}")
 
+    def test_the_submodule_is_at_its_pin_before_the_packages_install(self):
+        bodies = stateful_stubs()
+        bodies["pio"] = (
+            'if [ "${1:-} ${2:-}" = "pkg install" ]; then\n'
+            '  git -C "$DINK_ROOT/freeink-sdk" rev-parse HEAD > "$DINK_STUB_DIR/sdk-at-pkg-install"\n'
+            "fi\n" + bodies["pio"]
+        )
+        fixture = Fixture(self, stub_bodies=bodies, venv=False)
+        pin = git(fixture.root, "rev-parse", ":freeink-sdk")
+        write(fixture.root / ".gitmodules", ['[submodule "freeink-sdk"]', "\tpath = freeink-sdk",
+                                             "\turl = ./freeink-sdk"])
+        git(fixture.sdk, "checkout", "-q", "HEAD~1")
+
+        result = fixture.setup()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        seen = (fixture.stub_dir / "sdk-at-pkg-install").read_text(encoding="utf-8").strip()
+        self.assertEqual(seen, pin)
+
 
 class StubsTest(unittest.TestCase):
     def test_stub_path_hides_real_tools(self):

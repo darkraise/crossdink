@@ -38,8 +38,8 @@ case "${1:-}" in
     case "${2:-}" in
       metadata)
         # PlatformIO removes the build folder when the project's source file
-        # list has changed, and a first build generates sources.
-        rm -rf "$DINK_ROOT/.pio/build"
+        # list has changed, as it has after a first build generated sources.
+        [ -e "$DINK_STUB_DIR/sources.changed" ] && rm -rf "$DINK_ROOT/.pio/build"
         cat "$DINK_STUB_DIR/metadata.json"
         ;;
       config) cat "$DINK_STUB_DIR/config.json" ;;
@@ -213,6 +213,7 @@ class BuildTest(unittest.TestCase):
 
     def test_the_build_is_the_last_pio_call(self):
         fixture = Fixture(self)
+        write(fixture.stub_dir / "sources.changed", "")
         result = fixture.build()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(stubs.calls(fixture.stub_dir, "pio"), [
