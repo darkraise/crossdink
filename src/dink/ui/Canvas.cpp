@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <string>
 
+#include "Looks.h"
+
 namespace dink::ui {
 
 namespace {
@@ -66,7 +68,8 @@ Canvas::Canvas(const CanvasInit& init)
       lang_(init.lang),
       record_(init.record),
       fonts_(init.fonts),
-      gray4_(init.gray4) {
+      gray4_(init.gray4),
+      look_(init.look != nullptr ? init.look : &kBaseLook) {
   display_.setOrientation(orientation_);
   const fui::Rect screen{0, 0, display_.logicalWidth(), display_.logicalHeight()};
   target().fill(screen, fui::Paint::solid(fui::Color::White));

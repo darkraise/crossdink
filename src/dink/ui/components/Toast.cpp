@@ -11,7 +11,7 @@ void toast(Canvas& canvas, UiFrame& frame, fui::Rect rect, const ToastProps& pro
   // message it draws itself; the popup alone paints the panel here.
   fui::PopupProps panel;
   panel.message = "";
-  panel.styles = boxStyles(BoxLook::Outline);
+  panel.styles = boxStyles(canvas, BoxLook::Outline);
   fui::popup(frame, rect, panel);
 
   fui::Rect content = inset(rect, tokens::kSpace2);

@@ -8,7 +8,6 @@ namespace dink::sim {
 namespace {
 
 constexpr char kSansFile[] = "BeVietnamPro-Regular.ttf";
-constexpr char kSansStrongFile[] = "BeVietnamPro-SemiBold.ttf";
 constexpr char kSerifFile[] = "Literata-Regular.ttf";
 
 bool readFile(const std::string& path, std::vector<uint8_t>* out) {
@@ -28,11 +27,11 @@ dink::ui::FontSet LoadedFonts::set() const {
   return dink::ui::FontSet{bytesOf(sans), bytesOf(sansStrong), bytesOf(serif)};
 }
 
-bool loadFonts(const std::string& dir, LoadedFonts* out, std::string* missingPath) {
+bool loadFonts(const std::string& dir, LoadedFonts* out, std::string* missingPath, const char* strongFile) {
   const struct {
     const char* name;
     std::vector<uint8_t>* into;
-  } files[] = {{kSansFile, &out->sans}, {kSansStrongFile, &out->sansStrong}, {kSerifFile, &out->serif}};
+  } files[] = {{kSansFile, &out->sans}, {strongFile, &out->sansStrong}, {kSerifFile, &out->serif}};
   for (const auto& file : files) {
     const std::string path = dir + "/" + file.name;
     if (readFile(path, file.into)) continue;

@@ -1,6 +1,7 @@
 #include "Theme.h"
 
 #include "DinkTokens.h"
+#include "Looks.h"
 
 namespace dink::ui {
 
@@ -29,24 +30,26 @@ fui::ThemeTokens toThemeTokens() {
   return theme;
 }
 
-fui::Paint paint(Tone tone) { return fui::Paint::solid(tone == Tone::Ink ? fui::Color::Black : fui::Color::White); }
+fui::Color shade(Tone tone) { return tone == Tone::Ink ? fui::Color::Black : fui::Color::White; }
 
-fui::StyleSet boxStyles(BoxLook look) {
+fui::Paint paint(Tone tone) { return fui::Paint::solid(shade(tone)); }
+
+fui::StyleSet boxStyles(const Canvas& canvas, BoxLook look, Tone ground) {
   fui::BoxStyle box;
-  box.radius = tokens::kRadius;
+  box.radius = canvas.look().radius;
   switch (look) {
     case BoxLook::Bare:
       break;
     case BoxLook::Outline:
-      box.background = paint(Tone::Paper);
-      box.border = paint(Tone::Ink);
-      box.borderWidth = static_cast<uint8_t>(tokens::kStroke);
+      box.background = paint(ground);
+      box.border = paint(other(ground));
+      box.borderWidth = static_cast<uint8_t>(canvas.look().stroke);
       break;
     case BoxLook::Filled:
-      box.background = paint(Tone::Ink);
+      box.background = paint(other(ground));
       break;
   }
-  box.foreground = paint(toneOn(look));
+  box.foreground = paint(toneOn(look, ground));
 
   fui::StyleSet styles;
   styles.normal = box;
@@ -58,19 +61,33 @@ fui::StyleSet boxStyles(BoxLook look) {
   return styles;
 }
 
-void focusRing(Canvas& canvas, fui::Rect around) {
+uint8_t cornerAround(const Canvas& canvas, int16_t gap) { return static_cast<uint8_t>(canvas.look().radius + gap); }
+
+fui::Rect bleed(const Canvas& canvas, fui::Rect rect, Bleed to) {
+  const fui::Rect screen = canvas.screen();
+  fui::Rect wide{screen.x, rect.y, screen.width, rect.height};
+  if (to == Bleed::Up) {
+    wide.y = screen.y;
+    wide.height = static_cast<int16_t>(rect.bottom() - screen.y);
+  } else if (to == Bleed::Down) {
+    wide.height = static_cast<int16_t>(screen.bottom() - rect.y);
+  }
+  return wide;
+}
+
+void focusRing(Canvas& canvas, fui::Rect around, Tone tone) {
   const int16_t reach = static_cast<int16_t>(tokens::kFocusRingGap + tokens::kFocusRingWidth);
   const fui::Rect ring{static_cast<int16_t>(around.x - reach), static_cast<int16_t>(around.y - reach),
                        static_cast<int16_t>(around.width + 2 * reach), static_cast<int16_t>(around.height + 2 * reach)};
-  canvas.target().stroke(ring, paint(Tone::Ink), static_cast<uint8_t>(tokens::kFocusRingWidth),
-                         static_cast<uint8_t>(tokens::kRadius + tokens::kFocusRingGap));
+  canvas.target().stroke(ring, paint(tone), static_cast<uint8_t>(tokens::kFocusRingWidth),
+                         cornerAround(canvas, tokens::kFocusRingGap));
 }
 
 void disabledBox(Canvas& canvas, fui::Rect rect) {
   const fui::Paint ink = paint(Tone::Ink);
   const uint8_t width = static_cast<uint8_t>(tokens::kHairline);
   if (tokens::kDisabledPattern == tokens::DisabledPattern::Outline) {
-    canvas.target().stroke(rect, ink, width, tokens::kRadius);
+    canvas.target().stroke(rect, ink, width, canvas.look().radius);
     return;
   }
   const int16_t pitch = static_cast<int16_t>(2 * tokens::kDashLength);

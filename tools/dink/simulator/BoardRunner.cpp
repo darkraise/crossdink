@@ -1,22 +1,31 @@
 #include "BoardRunner.h"
 
 #include <cstdlib>
+#include <map>
+#include <memory>
+#include <utility>
 
 #include "FontLoader.h"
 #include "Frames.h"
 #include "dink/ui/DinkTokens.h"
 #include "dink/ui/Fonts.h"
+#include "dink/ui/Looks.h"
 #include "dink/ui/Toolkit.h"
 
 namespace dink::sim {
 
 namespace {
 
-const LoadedFonts* loadedFonts(std::string* missingPath) {
-  static LoadedFonts fonts;
-  static bool loaded = false;
-  if (!loaded) loaded = loadFonts(fontDir(), &fonts, missingPath);
-  return loaded ? &fonts : nullptr;
+// One set for each strong face a look names, read once.
+const LoadedFonts* loadedFonts(std::string* missingPath, const char* strongFile = kSansStrongFile) {
+  static std::map<std::string, std::unique_ptr<LoadedFonts>> sets;
+  std::unique_ptr<LoadedFonts>& set = sets[strongFile];
+  if (set == nullptr) {
+    auto fonts = std::make_unique<LoadedFonts>();
+    if (!loadFonts(fontDir(), fonts.get(), missingPath, strongFile)) return nullptr;
+    set = std::move(fonts);
+  }
+  return set.get();
 }
 
 fui::InputSnapshot snapshotOf(const boards::InputStep& step) {
@@ -53,6 +62,7 @@ struct Pass {
   fui::Orientation orientation;
   ui::Theme theme;
   ui::Lang lang;
+  const ui::Look* look;
 };
 
 // One frame of the state: drawn, then its input routed.
@@ -68,6 +78,7 @@ bool drawFrame(const Pass& pass, const boards::StateDef& state, const fui::Input
   init.record = record;
   init.fonts = &bindings;
   init.gray4 = pass.frames.gray4();
+  init.look = pass.look;
   ui::Canvas canvas(init);
   ui::UiFrame frame(canvas.target(), pass.device, input, pass.interactions);
   state.draw(canvas, frame, boards::fixtures());
@@ -89,7 +100,8 @@ bool loadRenderFonts(std::string* missingPath) { return loadedFonts(missingPath)
 RenderResult render(const boards::BoardDef&, const boards::StateDef& state, ui::Theme theme, ui::Lang lang,
                     bool landscape) {
   RenderResult result;
-  const LoadedFonts* fonts = loadedFonts(nullptr);
+  const ui::Look* look = boards::stateLook(state);
+  const LoadedFonts* fonts = loadedFonts(nullptr, look != nullptr ? look->strongFile : kSansStrongFile);
   if (fonts == nullptr) return result;
 
   const fui::Orientation orientation =
@@ -104,7 +116,7 @@ RenderResult render(const boards::BoardDef&, const boards::StateDef& state, ui::
   if (state.scriptLength > 0) {
     Frames scratch;
     scratch.setOrientation(orientation);
-    const Pass pass{scratch, device, interactions, *fonts, orientation, theme, lang};
+    const Pass pass{scratch, device, interactions, *fonts, orientation, theme, lang, look};
     for (uint8_t i = 0; i < state.scriptLength; ++i) {
       if (!drawFrame(pass, state, snapshotOf(state.script[i]), nullptr, &result.actions)) return result;
     }
@@ -116,7 +128,7 @@ RenderResult render(const boards::BoardDef&, const boards::StateDef& state, ui::
     }
   }
 
-  const Pass pass{kept, device, interactions, *fonts, orientation, theme, lang};
+  const Pass pass{kept, device, interactions, *fonts, orientation, theme, lang, look};
   if (!drawFrame(pass, state, last, &result.record, &result.actions)) return result;
   result.image = kept.toImage();
   return result;

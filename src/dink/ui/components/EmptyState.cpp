@@ -9,7 +9,7 @@ namespace dink::ui {
 void emptyState(Canvas& canvas, UiFrame& frame, fui::Rect rect, const EmptyStateProps& props) {
   // The toolkit paints the panel; it is given no text and no action.
   fui::MessagePanelProps panel;
-  panel.panelStyles = boxStyles(BoxLook::Outline);
+  panel.panelStyles = boxStyles(canvas, BoxLook::Outline);
   fui::messagePanel(frame, rect, panel);
 
   const bool hasAction = props.action != Action::None;

@@ -18,8 +18,12 @@ struct LoadedFonts {
   dink::ui::FontSet set() const;
 };
 
-// Reads the three bundled faces from `dir`. On failure `missingPath` names
-// the first file that could not be read.
-bool loadFonts(const std::string& dir, LoadedFonts* out, std::string* missingPath);
+inline constexpr char kSansStrongFile[] = "BeVietnamPro-SemiBold.ttf";
+
+// Reads the three bundled faces from `dir`, the strong sans from
+// `strongFile`. On failure `missingPath` names the first file that could not
+// be read.
+bool loadFonts(const std::string& dir, LoadedFonts* out, std::string* missingPath,
+               const char* strongFile = kSansStrongFile);
 
 }  // namespace dink::sim

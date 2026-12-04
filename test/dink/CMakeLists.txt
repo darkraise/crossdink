@@ -52,6 +52,7 @@ dink_test(dink_dataset_test DatasetTest.cpp)
 dink_test(dink_components_test ComponentsTest.cpp)
 dink_test(dink_gallery_test GalleryTest.cpp)
 dink_test(dink_home_test HomeTest.cpp)
+dink_test(dink_look_test LookTest.cpp)
 
 # The runner's tests start the simulator and the font option script.
 add_dependencies(dink_runner_test dink-sim)

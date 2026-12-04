@@ -5,6 +5,7 @@
 #include "dink/ui/Fonts.h"
 #include "dink/ui/Format.h"
 #include "dink/ui/Layout.h"
+#include "dink/ui/Looks.h"
 #include "dink/ui/Strings.h"
 #include "dink/ui/components/Button.h"
 #include "dink/ui/components/CoverTile.h"
@@ -61,7 +62,7 @@ void drawReadingHeading(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect row, u
   ui::formatText(heading, sizeof(heading), StringId::ReadingCount, canvas.lang(), count);
   const int16_t labelWidth = static_cast<int16_t>(row.width - tokens::kSideButtonWidth - tokens::kTargetGap);
   ui::labelFormatted(canvas, fui::Rect{row.x, row.y, labelWidth, row.height}, StringId::ReadingCount, heading,
-                     FontRole::BodyStrong, Align::Start);
+                     canvas.look().shelfHeading, Align::Start);
 
   const fui::Rect all{static_cast<int16_t>(row.right() - tokens::kSideButtonWidth),
                       static_cast<int16_t>(row.y + (row.height - tokens::kButtonHeight) / 2), tokens::kSideButtonWidth,
@@ -99,7 +100,8 @@ void drawHome(ui::Canvas& canvas, ui::UiFrame& frame, const HomeState& state) {
   drawStrip(canvas, frame, strip, state);
 
   // Targets are declared in reading order, which is the order focus moves in.
-  const fui::Rect hero = band(body, below(strip, tokens::kSpace1), static_cast<int16_t>(tokens::kCoverHeroHeight));
+  const fui::Rect hero =
+      band(body, below(strip, canvas.look().heroGap), static_cast<int16_t>(tokens::kCoverHeroHeight));
   if (state.hasHero && state.hero.book != nullptr) drawHero(canvas, frame, hero, state);
 
   // A row with a target is as tall as a touch target and a gap from the next.
@@ -111,10 +113,10 @@ void drawHome(ui::Canvas& canvas, ui::UiFrame& frame, const HomeState& state) {
   }
 
   const fui::Rect recentHeading =
-      band(body, below(reading, tokens::kSpace2), ui::lineHeight(canvas, FontRole::BodyStrong));
+      band(body, below(reading, tokens::kSpace2), ui::lineHeight(canvas, canvas.look().shelfHeading));
   const fui::Rect recent = band(body, below(recentHeading, tokens::kSpace1), ui::coverTileHeight(canvas, false));
   if (state.recentCount > 0) {
-    ui::label(canvas, recentHeading, StringId::RecentlyAdded, FontRole::BodyStrong, Align::Start);
+    ui::label(canvas, recentHeading, StringId::RecentlyAdded, canvas.look().shelfHeading, Align::Start);
     drawShelf(canvas, frame, recent, state.recent, state.recentCount, tokens::kShelfTiles, false);
   }
 
