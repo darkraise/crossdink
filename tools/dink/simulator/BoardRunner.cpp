@@ -168,6 +168,20 @@ const char* actionName(Action action) {
       return "StepUp";
     case Action::ChangeSetting:
       return "ChangeSetting";
+    case Action::OpenSearch:
+      return "OpenSearch";
+    case Action::ClearSearch:
+      return "ClearSearch";
+    case Action::OpenSort:
+      return "OpenSort";
+    case Action::SetSort:
+      return "SetSort";
+    case Action::NextView:
+      return "NextView";
+    case Action::OpenFolder:
+      return "OpenFolder";
+    case Action::RebuildIndex:
+      return "RebuildIndex";
   }
   return "?";
 }

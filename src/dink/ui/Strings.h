@@ -48,6 +48,24 @@ enum class StringId : int16_t {
   // "%1" is a book's title.
   DeleteBookQuestion,
   SearchLibrary,
+  SortRecent,
+  SortTitle,
+  SortAuthor,
+  ViewList,
+  ViewGrid,
+  ViewFolders,
+  Recent,
+  Title,
+  Author,
+  NoResults,
+  ClearSearch,
+  NoUnreadBooks,
+  NoFinishedBooksYet,
+  ShowAll,
+  CouldntReadLibrary,
+  RebuildIndex,
+  // "%1" is the number of books in a folder.
+  BooksCount,
   Count
 };
 

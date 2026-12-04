@@ -19,6 +19,8 @@ struct BookRowProps {
   Action action = Action::OpenBook;
   int16_t value = 0;
   uint8_t layer = 0;
+  // A long press raises the action too, flagged in the event.
+  bool hold = false;
 };
 
 void bookRow(Canvas& canvas, UiFrame& frame, fui::Rect rect, const BookRowProps& props);

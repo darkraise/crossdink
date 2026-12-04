@@ -30,6 +30,15 @@ enum class Action : uint16_t {
   StepDown,
   StepUp,
   ChangeSetting,
+  OpenSearch,
+  ClearSearch,
+  OpenSort,
+  // The value is the sort's place.
+  SetSort,
+  NextView,
+  // The value is the row's place on the page.
+  OpenFolder,
+  RebuildIndex,
 };
 
 }  // namespace dink

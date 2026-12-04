@@ -10,7 +10,7 @@ void bookRow(Canvas& canvas, UiFrame& frame, fui::Rect rect, const BookRowProps&
   const int16_t gap = tokens::kTargetGap / 2;
   const fui::Rect box{rect.x, static_cast<int16_t>(rect.y + gap), rect.width,
                       static_cast<int16_t>(rect.height - 2 * gap)};
-  targetWithHit(canvas, frame, rect, box, props.action, props.value, props.layer);
+  targetWithHit(canvas, frame, rect, box, props.action, props.value, props.layer, props.hold);
   const fui::State state = frame.stateFor(static_cast<fui::ActionId>(props.action), props.value);
   const BoxLook look = fui::hasState(state, fui::StateActive) ? BoxLook::Filled : BoxLook::Bare;
   const Tone tone = toneOn(look);

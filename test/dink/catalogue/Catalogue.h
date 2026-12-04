@@ -76,6 +76,7 @@ inline bool hasVietnameseImage(const StateDef& state) { return (state.matrix & (
 
 const BoardDef& componentsBoard();
 const BoardDef& homeBoard();
+const BoardDef& libraryBoard();
 
 // The board the runner's own tests use; in the catalogue only where the build
 // asks for it.

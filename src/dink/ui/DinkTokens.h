@@ -134,4 +134,13 @@ inline constexpr uint8_t kKeyboardRows = 4;
 inline constexpr int16_t kKeyBackspace = 8;
 inline constexpr int16_t kKeySpace = 32;
 
+// The Library: what one page holds as rows, as cover tiles, and beside the
+// keyboard; and the ways to sort.
+inline constexpr uint8_t kLibraryRows = 4;
+inline constexpr uint8_t kLibraryGridRows = 2;
+inline constexpr uint8_t kLibraryGridItems = kLibraryGridRows * kShelfTiles;
+inline constexpr uint8_t kSearchRows = 3;
+inline constexpr uint8_t kSortOptions = 3;
+inline constexpr uint8_t kViewOptions = 3;
+
 }  // namespace dink::tokens

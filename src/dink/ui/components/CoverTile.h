@@ -16,6 +16,8 @@ struct CoverTileProps {
   Action action = Action::OpenBook;
   int16_t value = 0;
   uint8_t layer = 0;
+  // A long press raises the action too, flagged in the event.
+  bool hold = false;
 };
 
 // The cover at the top of `rect`, the caption under it. The whole rectangle

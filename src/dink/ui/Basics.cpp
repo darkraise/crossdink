@@ -116,6 +116,12 @@ fui::Rect declare(Canvas& canvas, UiFrame& frame, fui::Rect hit, Action action, 
   return hit;
 }
 
+// A long press reaches only a target that asks for it.
+uint16_t maskFor(bool hold) {
+  const uint16_t tap = fui::InputDefault;
+  return hold ? static_cast<uint16_t>(tap | fui::InputLongPress) : tap;
+}
+
 // `length` grown to `minimum` about its middle.
 void grow(int16_t* start, int16_t* length, int16_t minimum) {
   if (*length >= minimum) return;
@@ -180,16 +186,17 @@ void icon(Canvas& canvas, fui::Rect rect, IconId id, Tone tone) {
 
 void image(Canvas& canvas, fui::Rect rect, const GrayImage& image) { canvas.image(rect, image); }
 
-fui::Rect target(Canvas& canvas, UiFrame& frame, fui::Rect drawn, Action action, int16_t value, uint8_t layer) {
+fui::Rect target(Canvas& canvas, UiFrame& frame, fui::Rect drawn, Action action, int16_t value, uint8_t layer,
+                 bool hold) {
   fui::Rect hit = drawn;
   grow(&hit.x, &hit.width, tokens::kTouchTarget);
   grow(&hit.y, &hit.height, tokens::kTouchTarget);
-  return declare(canvas, frame, hit, action, value, layer, false);
+  return declare(canvas, frame, hit, action, value, layer, false, maskFor(hold));
 }
 
 fui::Rect targetWithHit(Canvas& canvas, UiFrame& frame, fui::Rect, fui::Rect hit, Action action, int16_t value,
-                        uint8_t layer) {
-  return declare(canvas, frame, hit, action, value, layer, false);
+                        uint8_t layer, bool hold) {
+  return declare(canvas, frame, hit, action, value, layer, false, maskFor(hold));
 }
 
 fui::Rect dragTarget(Canvas& canvas, UiFrame& frame, fui::Rect hit, Action action, int16_t value, uint8_t layer) {

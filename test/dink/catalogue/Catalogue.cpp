@@ -9,6 +9,7 @@ const BoardDef* catalogue(uint16_t* count) {
     std::vector<BoardDef> all;
     all.push_back(componentsBoard());
     all.push_back(homeBoard());
+    all.push_back(libraryBoard());
 #if defined(DINK_PROBE_BOARD)
     all.push_back(probeBoard());
 #endif

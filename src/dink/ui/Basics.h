@@ -37,12 +37,14 @@ void icon(Canvas& canvas, fui::Rect rect, IconId id, Tone tone = Tone::Ink);
 void image(Canvas& canvas, fui::Rect rect, const GrayImage& image);
 
 // Declares what a tap on `drawn` raises. The hit area is `drawn` grown about
-// its centre to the minimum touch target; it is returned and recorded.
-fui::Rect target(Canvas& canvas, UiFrame& frame, fui::Rect drawn, Action action, int16_t value, uint8_t layer);
+// its centre to the minimum touch target; it is returned and recorded. With
+// `hold`, a long press raises the same action, and the event says so.
+fui::Rect target(Canvas& canvas, UiFrame& frame, fui::Rect drawn, Action action, int16_t value, uint8_t layer,
+                 bool hold = false);
 
 // As target(), with the hit area the caller gives.
 fui::Rect targetWithHit(Canvas& canvas, UiFrame& frame, fui::Rect drawn, fui::Rect hit, Action action, int16_t value,
-                        uint8_t layer);
+                        uint8_t layer, bool hold = false);
 
 // A slider's track: a finger held on `hit` raises the action on every frame,
 // the event carrying how far along the rectangle it is.

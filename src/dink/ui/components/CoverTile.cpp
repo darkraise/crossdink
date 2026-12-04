@@ -16,7 +16,7 @@ void coverArt(Canvas& canvas, fui::Rect rect, const GrayImage& cover, const char
 }
 
 void coverTile(Canvas& canvas, UiFrame& frame, fui::Rect rect, const CoverTileProps& props) {
-  target(canvas, frame, rect, props.action, props.value, props.layer);
+  target(canvas, frame, rect, props.action, props.value, props.layer, props.hold);
   const fui::State state = frame.stateFor(static_cast<fui::ActionId>(props.action), props.value);
 
   const fui::Rect cover{rect.x, rect.y, static_cast<int16_t>(tokens::kCoverTileWidth),
