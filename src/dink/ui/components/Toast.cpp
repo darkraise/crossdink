@@ -7,6 +7,8 @@
 namespace dink::ui {
 
 void toast(Canvas& canvas, UiFrame& frame, fui::Rect rect, const ToastProps& props) {
+  // A toast stands on whatever the screen shows, covers included.
+  canvas.cover(rect);
   // The toolkit's toast is its popup placed on the screen and sized to a
   // message it draws itself; the popup alone paints the panel here.
   fui::PopupProps panel;

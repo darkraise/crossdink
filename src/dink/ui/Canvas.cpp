@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 #include "GrayFrame.h"
 
@@ -25,6 +26,34 @@ uint8_t levelAt(const GrayImage& image, uint16_t x, uint16_t y) {
   const size_t rowBytes = (static_cast<size_t>(image.width) + 1) / 2;
   const uint8_t byte = image.levels[y * rowBytes + x / 2];
   return (x % 2 == 0) ? static_cast<uint8_t>(byte >> kNibbleBits) : static_cast<uint8_t>(byte & kLevelMask);
+}
+
+int16_t larger(int16_t a, int16_t b) { return a > b ? a : b; }
+int16_t smaller(int16_t a, int16_t b) { return a < b ? a : b; }
+
+// Replaces each rectangle with the parts of it that `cut` leaves: the bands
+// above and below the overlap, then the pieces left and right of it.
+void cutOut(std::vector<fui::Rect>& rects, fui::Rect cut) {
+  std::vector<fui::Rect> kept;
+  for (const fui::Rect& whole : rects) {
+    const int16_t left = larger(whole.x, cut.x);
+    const int16_t right = smaller(whole.right(), cut.right());
+    const int16_t top = larger(whole.y, cut.y);
+    const int16_t bottom = smaller(whole.bottom(), cut.bottom());
+    if (left >= right || top >= bottom) {
+      kept.push_back(whole);
+      continue;
+    }
+    const auto keep = [&kept](int16_t x, int16_t y, int16_t toX, int16_t toY) {
+      if (toX > x && toY > y)
+        kept.push_back(fui::Rect{x, y, static_cast<int16_t>(toX - x), static_cast<int16_t>(toY - y)});
+    };
+    keep(whole.x, whole.y, whole.right(), top);
+    keep(whole.x, bottom, whole.right(), whole.bottom());
+    keep(whole.x, top, left, bottom);
+    keep(right, top, whole.right(), bottom);
+  }
+  rects.swap(kept);
 }
 
 }  // namespace
@@ -69,6 +98,13 @@ void Canvas::image(fui::Rect rect, const GrayImage& image) {
     }
   }
   if (record_ != nullptr) record_->imageRects.push_back(rect);
+}
+
+void Canvas::cover(fui::Rect rect) {
+  target().fill(rect, fui::Paint::solid(fui::Color::White));
+  if (record_ == nullptr) return;
+  cutOut(record_->imageRects, rect);
+  cutOut(record_->textRects, rect);
 }
 
 void Canvas::readingText(fui::Rect block, const ReadingLine* lines, uint16_t lineCount, const ReadingStyle& style) {

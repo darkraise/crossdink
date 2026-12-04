@@ -24,4 +24,9 @@ void formatClock(char* out, size_t size, uint16_t minuteOfDay);
 // grouped in thousands as the language writes them: "Reading (5,012)".
 void formatText(char* out, size_t size, StringId pattern, Lang lang, uint32_t first, uint32_t second = 0);
 
+// An entry of the string table with "%1" replaced by the first `maxChars`
+// characters of `text`, followed by three full stops when that cuts it:
+// "Couldn't open Dune. The file is missing.". A null text is an empty one.
+void formatQuoting(char* out, size_t size, StringId pattern, Lang lang, const char* text, uint8_t maxChars);
+
 }  // namespace dink::ui

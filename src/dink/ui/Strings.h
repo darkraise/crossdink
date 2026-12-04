@@ -27,6 +27,10 @@ enum class StringId : int16_t {
   All,
   // "%1" is a number of minutes.
   MinutesLeftInChapter,
+  // "%1" is the number of books indexed so far and "%2" the number found.
+  IndexingProgress,
+  // "%1" is a book's title.
+  CouldntOpenMissing,
   Count
 };
 

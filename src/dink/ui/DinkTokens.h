@@ -39,6 +39,9 @@ inline constexpr size_t kAuthorBytes = 241;
 inline constexpr size_t kFileNameBytes = 256;
 // Room for a formatted line of chrome, such as a shelf heading with its count.
 inline constexpr size_t kTextBytes = 96;
+// Room for a message that names a book, and how much of the title it quotes.
+inline constexpr size_t kMessageBytes = 256;
+inline constexpr uint8_t kQuotedTitleChars = 24;
 
 // Four tiles fill a shelf with gaps wider than the gap between targets.
 inline constexpr uint16_t kCoverTileWidth = 128;

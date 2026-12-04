@@ -11,6 +11,12 @@ constexpr uint16_t kPermillePerPercent = 10;
 constexpr uint16_t kMinutesPerHour = 60;
 constexpr uint8_t kClockDigits = 2;
 constexpr char kPlaceholder = '%';
+constexpr char kCutMark[] = "...";
+// A UTF-8 byte that continues a character has these two top bits.
+constexpr uint8_t kContinuationMask = 0xC0;
+constexpr uint8_t kContinuationBits = 0x80;
+
+bool startsCharacter(char c) { return (static_cast<uint8_t>(c) & kContinuationMask) != kContinuationBits; }
 
 class Writer {
  public:
@@ -75,6 +81,26 @@ void formatText(char* out, size_t size, StringId pattern, Lang lang, uint32_t fi
     }
     writer.number(p[1] == '1' ? first : second, thousandsSeparator(lang), 1);
     ++p;
+  }
+}
+
+void formatQuoting(char* out, size_t size, StringId pattern, Lang lang, const char* text, uint8_t maxChars) {
+  Writer writer(out, size);
+  for (const char* p = tr(pattern, lang); *p != '\0'; ++p) {
+    if (*p != kPlaceholder || p[1] != '1') {
+      writer.put(*p);
+      continue;
+    }
+    ++p;
+    uint8_t characters = 0;
+    const char* c = text == nullptr ? "" : text;
+    for (; *c != '\0'; ++c) {
+      if (startsCharacter(*c) && characters++ == maxChars) break;
+      writer.put(*c);
+    }
+    if (*c != '\0') {
+      for (const char* mark = kCutMark; *mark != '\0'; ++mark) writer.put(*mark);
+    }
   }
 }
 

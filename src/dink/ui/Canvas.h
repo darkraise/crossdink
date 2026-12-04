@@ -63,6 +63,10 @@ class Canvas {
   // the same cover on a black page.
   void image(fui::Rect rect, const GrayImage& image);
 
+  // Paints `rect` as paper and takes it out of the recorded image and
+  // reading-text rectangles: what an overlay such as a toast stands on.
+  void cover(fui::Rect rect);
+
   void readingText(fui::Rect block, const ReadingLine* lines, uint16_t lineCount, const ReadingStyle& style);
 
   fui::Rect screen() const { return fui::Rect{0, 0, display_.logicalWidth(), display_.logicalHeight()}; }

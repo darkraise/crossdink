@@ -216,9 +216,11 @@ TEST(Home, WorstCaseWrapsAndEllipsises) {
 }
 
 TEST(Home, EverythingStaysInsideTheBody) {
-  for (const char* name : {"populated", "worst-case"}) {
-    const StateDef* state = homeState(name);
-    ASSERT_NE(state, nullptr);
+  const dink::boards::BoardDef* board = dink::test::findBoard("home");
+  ASSERT_NE(board, nullptr);
+  for (uint16_t s = 0; s < board->stateCount; ++s) {
+    const StateDef* state = &board->states[s];
+    const char* name = state->name;
     Scene scene(dink::ui::Theme::Light, Lang::Vi);
     openFrame(scene, *state, fui::InputSnapshot{});
     scene.frame->finish();
@@ -234,4 +236,182 @@ TEST(Home, EverythingStaysInsideTheBody) {
       EXPECT_LE(tile.bottom() + tokens::kTargetGap, tabs[0].y) << name;
     }
   }
+}
+
+TEST(Home, BoardHoldsEveryState) {
+  struct Expected {
+    const char* name;
+    uint8_t matrix;
+  };
+  const Expected expected[] = {
+      {"populated", dink::boards::kPopulated},
+      {"first-use", dink::boards::kEmpty},
+      {"nothing-in-progress", dink::boards::kEmpty},
+      {"one-book", 0},
+      {"worst-case", dink::boards::kWorstCase},
+      {"loading", dink::boards::kLoading},
+      {"indexing", dink::boards::kIndexing},
+      {"error", dink::boards::kError},
+      {"undo", 0},
+      {"battery-low", 0},
+      {"battery-charging", 0},
+      {"focus-continue", 0},
+      {"focus-tile", 0},
+      {"focus-tab", 0},
+      {"pressed-tile", 0},
+  };
+  const dink::boards::BoardDef* board = dink::test::findBoard("home");
+  ASSERT_NE(board, nullptr);
+  ASSERT_EQ(board->stateCount, sizeof(expected) / sizeof(expected[0]));
+  for (uint16_t s = 0; s < board->stateCount; ++s) {
+    EXPECT_STREQ(board->states[s].name, expected[s].name);
+    EXPECT_EQ(board->states[s].matrix, expected[s].matrix) << expected[s].name;
+  }
+}
+
+TEST(Home, LoadingHasNoLayoutShift) {
+  const StateDef* populated = homeState("populated");
+  const StateDef* loading = homeState("loading");
+  ASSERT_NE(populated, nullptr);
+  ASSERT_NE(loading, nullptr);
+  Scene shown;
+  openFrame(shown, *populated, fui::InputSnapshot{});
+  shown.frame->finish();
+  Scene waiting;
+  openFrame(waiting, *loading, fui::InputSnapshot{});
+  waiting.frame->finish();
+
+  ASSERT_EQ(waiting.record.targets.size(), shown.record.targets.size());
+  for (size_t i = 0; i < shown.record.targets.size(); ++i) {
+    const auto& was = shown.record.targets[i];
+    const auto& now = waiting.record.targets[i];
+    EXPECT_EQ(now.action, was.action) << i;
+    EXPECT_EQ(now.value, was.value) << i;
+    EXPECT_EQ(now.hit.x, was.hit.x) << i;
+    EXPECT_EQ(now.hit.y, was.hit.y) << i;
+    EXPECT_EQ(now.hit.width, was.hit.width) << i;
+    EXPECT_EQ(now.hit.height, was.hit.height) << i;
+  }
+  // No cover is decoded yet, and every text of the populated screen is there.
+  EXPECT_GT(shown.record.imageRects.size(), 0u);
+  EXPECT_TRUE(waiting.record.imageRects.empty());
+  for (const dink::ui::RecordedLabel& label : shown.record.labels) {
+    EXPECT_NE(labelOf(waiting.record, label.text), nullptr) << label.text;
+  }
+}
+
+TEST(Home, OneBookHidesTheReadingShelf) {
+  const StateDef* oneBook = homeState("one-book");
+  ASSERT_NE(oneBook, nullptr);
+  Scene scene;
+  openFrame(scene, *oneBook, fui::InputSnapshot{});
+  scene.frame->finish();
+  EXPECT_EQ(hitsOf(scene.record, Action::ContinueReading).size(), 1u);
+  EXPECT_TRUE(hitsOf(scene.record, Action::OpenReadingShelf).empty());
+  EXPECT_EQ(labelOf(scene.record, formatted(StringId::ReadingCount, Lang::En, 1)), nullptr);
+  for (const auto& target : scene.record.targets) {
+    if (target.action != static_cast<uint16_t>(Action::OpenBook)) continue;
+    EXPECT_GE(target.value, tokens::kShelfTiles);
+  }
+  // The book is still the newest one added.
+  EXPECT_EQ(hitsOf(scene.record, Action::OpenBook).size(), 1u);
+}
+
+TEST(Home, EmptyStatesOfferTheirAction) {
+  struct Expected {
+    const char* state;
+    StringId title;
+    Action action;
+    size_t tiles;
+  };
+  const Expected expected[] = {
+      {"first-use", StringId::NoBooksYet, Action::AddBooks, 0},
+      {"nothing-in-progress", StringId::NothingInProgress, Action::OpenLibrary, tokens::kShelfTiles},
+  };
+  for (const Expected& wanted : expected) {
+    const StateDef* state = homeState(wanted.state);
+    ASSERT_NE(state, nullptr) << wanted.state;
+    EXPECT_NE(state->matrix & dink::boards::kEmpty, 0);
+    Scene scene;
+    openFrame(scene, *state, fui::InputSnapshot{});
+    scene.frame->finish();
+    EXPECT_NE(labelOf(scene.record, dink::ui::tr(wanted.title, Lang::En)), nullptr) << wanted.state;
+    EXPECT_TRUE(hitsOf(scene.record, Action::ContinueReading).empty()) << wanted.state;
+    EXPECT_EQ(hitsOf(scene.record, Action::OpenBook).size(), wanted.tiles) << wanted.state;
+    const std::vector<fui::Rect> hits = hitsOf(scene.record, wanted.action);
+    ASSERT_EQ(hits.size(), 1u) << wanted.state;
+
+    openFrame(scene, *state, releasedAt(hits[0]));
+    EXPECT_EQ(scene.frame->finish().action, static_cast<fui::ActionId>(wanted.action)) << wanted.state;
+  }
+}
+
+TEST(Home, IndexingLineStandsAboveTheTabBar) {
+  const StateDef* indexing = homeState("indexing");
+  ASSERT_NE(indexing, nullptr);
+  for (const Lang lang : {Lang::En, Lang::Vi}) {
+    Scene scene(dink::ui::Theme::Light, lang);
+    openFrame(scene, *indexing, fui::InputSnapshot{});
+    scene.frame->finish();
+    const dink::ui::RecordedLabel* line =
+        labelOf(scene.record, formatted(StringId::IndexingProgress, lang, 1240, 5012));
+    ASSERT_NE(line, nullptr);
+    EXPECT_FALSE(line->ellipsised);
+    const std::vector<fui::Rect> tabs = hitsOf(scene.record, Action::OpenTab);
+    ASSERT_EQ(tabs.size(), static_cast<size_t>(tokens::kTabCount));
+    EXPECT_LE(line->rect.bottom(), tabs[0].y);
+    for (const fui::Rect& tile : hitsOf(scene.record, Action::OpenBook)) EXPECT_LE(tile.bottom(), line->rect.y);
+    EXPECT_TRUE(scene.record.truncatedLabels.empty());
+  }
+  EXPECT_EQ(formatted(StringId::IndexingProgress, Lang::En, 1240, 5012), "Indexing 1,240 of 5,012");
+}
+
+TEST(Home, UndoToastRaisesUndo) {
+  const StateDef* undo = homeState("undo");
+  ASSERT_NE(undo, nullptr);
+  Scene scene;
+  openFrame(scene, *undo, fui::InputSnapshot{});
+  scene.frame->finish();
+  EXPECT_NE(labelOf(scene.record, dink::ui::tr(StringId::MarkedFinished, Lang::En)), nullptr);
+  const std::vector<fui::Rect> hits = hitsOf(scene.record, Action::Undo);
+  ASSERT_EQ(hits.size(), 1u);
+  // The toast stands on the shelf: no cover is recorded under its action.
+  const int16_t x = static_cast<int16_t>(hits[0].x + hits[0].width / 2);
+  const int16_t y = static_cast<int16_t>(hits[0].y + hits[0].height / 2);
+  for (const fui::Rect& image : scene.record.imageRects) EXPECT_FALSE(image.contains(x, y));
+
+  openFrame(scene, *undo, releasedAt(hits[0]));
+  EXPECT_EQ(scene.frame->finish().action, static_cast<fui::ActionId>(Action::Undo));
+}
+
+TEST(Home, ErrorToastNamesTheBook) {
+  const StateDef* error = homeState("error");
+  ASSERT_NE(error, nullptr);
+  Scene scene;
+  openFrame(scene, *error, fui::InputSnapshot{});
+  scene.frame->finish();
+  size_t messages = 0;
+  for (const dink::ui::RecordedLabel& label : scene.record.labels) {
+    if (label.text.rfind("Couldn't open ", 0) != 0) continue;
+    ++messages;
+    const std::string ending = ". The file is missing.";
+    ASSERT_GT(label.text.size(), ending.size());
+    EXPECT_EQ(label.text.substr(label.text.size() - ending.size()), ending);
+    EXPECT_FALSE(label.ellipsised);
+    EXPECT_LE(label.lines, tokens::kMessageLines);
+  }
+  EXPECT_EQ(messages, 1u);
+  EXPECT_TRUE(hitsOf(scene.record, Action::Undo).empty());
+}
+
+TEST(Format, QuotedTextIsCutToItsBudget) {
+  char text[tokens::kMessageBytes];
+  dink::ui::formatQuoting(text, sizeof(text), StringId::CouldntOpenMissing, Lang::En, "Dune", 24);
+  EXPECT_STREQ(text, "Couldn't open Dune. The file is missing.");
+  // Characters are counted, not bytes, and a cut title says so.
+  dink::ui::formatQuoting(text, sizeof(text), StringId::CouldntOpenMissing, Lang::En,
+                          "S\xE1\xBB\x91 \xC4\x90\xE1\xBB\x8F", 4);
+  EXPECT_STREQ(text, "Couldn't open S\xE1\xBB\x91 \xC4\x90.... The file is missing.");
+  dink::ui::formatQuoting(text, sizeof(text), StringId::CouldntOpenMissing, Lang::En, nullptr, 4);
+  EXPECT_STREQ(text, "Couldn't open . The file is missing.");
 }
