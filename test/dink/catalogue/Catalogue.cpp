@@ -1,0 +1,19 @@
+#include "Catalogue.h"
+
+#include <vector>
+
+namespace dink::boards {
+
+const BoardDef* catalogue(uint16_t* count) {
+  static const std::vector<BoardDef> boards = [] {
+    std::vector<BoardDef> all;
+#if defined(DINK_PROBE_BOARD)
+    all.push_back(probeBoard());
+#endif
+    return all;
+  }();
+  *count = static_cast<uint16_t>(boards.size());
+  return boards.data();
+}
+
+}  // namespace dink::boards

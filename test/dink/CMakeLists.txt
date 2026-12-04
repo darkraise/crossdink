@@ -23,7 +23,12 @@ set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 get_filename_component(DINK_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+# The runner's tests and the board rules are proven on the probe board, so
+# everything built here carries it.
+set(DINK_PROBE_BOARD ON CACHE BOOL "Include the probe board" FORCE)
 add_subdirectory(${DINK_REPO_ROOT}/tools/dink/simulator dink-sim)
+
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 enable_testing()
 include(GoogleTest)
@@ -41,8 +46,16 @@ dink_test(dink_png_test PngTest.cpp)
 dink_test(dink_tokens_test TokensTest.cpp)
 dink_test(dink_canvas_test CanvasTest.cpp)
 dink_test(dink_basics_test BasicsTest.cpp)
+dink_test(dink_runner_test RunnerTest.cpp)
+dink_test(dink_board_rules_test BoardRulesTest.cpp)
 
-find_package(Python3 COMPONENTS Interpreter REQUIRED)
+# The runner's tests start the simulator and the font option script.
+add_dependencies(dink_runner_test dink-sim)
+target_compile_definitions(dink_runner_test PRIVATE
+  "DINK_SIM_PATH=\"$<TARGET_FILE:dink-sim>\""
+  "DINK_PYTHON_PATH=\"${Python3_EXECUTABLE}\""
+)
+
 add_test(
   NAME dink-source-rules
   COMMAND ${Python3_EXECUTABLE} test/dink/lint/source_rules.py --root ${DINK_REPO_ROOT}

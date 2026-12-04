@@ -1,0 +1,137 @@
+#include "BoardRunner.h"
+
+#include <cstdlib>
+
+#include "FontLoader.h"
+#include "Frames.h"
+#include "dink/ui/DinkTokens.h"
+#include "dink/ui/Fonts.h"
+#include "dink/ui/Toolkit.h"
+
+namespace dink::sim {
+
+namespace {
+
+const LoadedFonts* loadedFonts(std::string* missingPath) {
+  static LoadedFonts fonts;
+  static bool loaded = false;
+  if (!loaded) loaded = loadFonts(fontDir(), &fonts, missingPath);
+  return loaded ? &fonts : nullptr;
+}
+
+fui::InputSnapshot snapshotOf(const boards::InputStep& step) {
+  fui::InputSnapshot input{};
+  switch (step.kind) {
+    case boards::InputStep::Key:
+      input.focusNext = step.key == boards::kKeyFocusNext;
+      input.focusPrev = step.key == boards::kKeyFocusPrev;
+      input.confirm = step.key == boards::kKeyConfirm;
+      input.back = step.key == boards::kKeyBack;
+      input.prev = step.key == boards::kKeyPrev;
+      input.next = step.key == boards::kKeyNext;
+      break;
+    case boards::InputStep::TouchDown:
+      input.touchPressed = true;
+      input.touchHeld = true;
+      input.touchX = step.x;
+      input.touchY = step.y;
+      break;
+    case boards::InputStep::TouchUp:
+      input.touchReleased = true;
+      input.touchX = step.x;
+      input.touchY = step.y;
+      break;
+  }
+  return input;
+}
+
+struct Pass {
+  Frames& frames;
+  const fui::DeviceContext& device;
+  fui::InteractionBuffer<tokens::kMaxInteractions>& interactions;
+  const LoadedFonts& fonts;
+  fui::Orientation orientation;
+  ui::Theme theme;
+  ui::Lang lang;
+};
+
+// One frame of the state: drawn, then its input routed.
+bool drawFrame(const Pass& pass, const boards::StateDef& state, const fui::InputSnapshot& input, ui::Record* record,
+               std::vector<RaisedAction>* actions) {
+  ui::FontBindings bindings;
+  if (!ui::bindFonts(pass.frames.target(), pass.fonts.set(), &bindings)) return false;
+  ui::CanvasInit init{};
+  init.display = &pass.frames.target();
+  init.orientation = pass.orientation;
+  init.theme = pass.theme;
+  init.lang = pass.lang;
+  init.record = record;
+  init.fonts = &bindings;
+  init.gray4 = pass.frames.gray4();
+  ui::Canvas canvas(init);
+  ui::UiFrame frame(canvas.target(), pass.device, input, pass.interactions);
+  state.draw(canvas, frame, boards::fixtures());
+  const fui::ActionEvent event = frame.finish();
+  if (event) actions->push_back(RaisedAction{static_cast<Action>(event.action), event.value});
+  return true;
+}
+
+}  // namespace
+
+std::string fontDir() {
+  const char* fromEnvironment = std::getenv("DINK_FONT_DIR");
+  if (fromEnvironment != nullptr && fromEnvironment[0] != '\0') return fromEnvironment;
+  return std::string(DINK_REPO_ROOT) + "/src/dink/assets/fonts";
+}
+
+bool loadRenderFonts(std::string* missingPath) { return loadedFonts(missingPath) != nullptr; }
+
+RenderResult render(const boards::BoardDef&, const boards::StateDef& state, ui::Theme theme, ui::Lang lang,
+                    bool landscape) {
+  RenderResult result;
+  const LoadedFonts* fonts = loadedFonts(nullptr);
+  if (fonts == nullptr) return result;
+
+  const fui::Orientation orientation =
+      landscape ? fui::Orientation::LandscapeCounterClockwise : fui::Orientation::Portrait;
+  Frames kept;
+  kept.setOrientation(orientation);
+  const fui::DeviceContext device = kept.target().deviceContext();
+  // Focus and the pressed target live here from one frame to the next.
+  fui::InteractionBuffer<tokens::kMaxInteractions> interactions;
+
+  fui::InputSnapshot last{};
+  if (state.scriptLength > 0) {
+    Frames scratch;
+    scratch.setOrientation(orientation);
+    const Pass pass{scratch, device, interactions, *fonts, orientation, theme, lang};
+    for (uint8_t i = 0; i < state.scriptLength; ++i) {
+      if (!drawFrame(pass, state, snapshotOf(state.script[i]), nullptr, &result.actions)) return result;
+    }
+    const boards::InputStep& lastStep = state.script[state.scriptLength - 1];
+    if (lastStep.kind == boards::InputStep::TouchDown) {
+      last.touchHeld = true;
+      last.touchX = lastStep.x;
+      last.touchY = lastStep.y;
+    }
+  }
+
+  const Pass pass{kept, device, interactions, *fonts, orientation, theme, lang};
+  if (!drawFrame(pass, state, last, &result.record, &result.actions)) return result;
+  result.image = kept.toImage();
+  return result;
+}
+
+const char* actionName(Action action) {
+  switch (action) {
+    case Action::None:
+      return "None";
+    case Action::Back:
+      return "Back";
+    case Action::OpenTab:
+      return "OpenTab";
+  }
+  return "?";
+}
+
+}  // namespace dink::sim

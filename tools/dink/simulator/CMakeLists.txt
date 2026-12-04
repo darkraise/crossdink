@@ -90,3 +90,33 @@ target_link_libraries(dink_sim_core PUBLIC Threads::Threads)
 if(UNIX)
   target_link_libraries(dink_sim_core PUBLIC m)
 endif()
+
+# The probe board exists for the runner's own tests; the simulator the owner
+# looks at never carries it.
+option(DINK_PROBE_BOARD "Include the probe board" OFF)
+if(DINK_PROBE_BOARD)
+  target_compile_definitions(dink_sim_core PUBLIC DINK_PROBE_BOARD=1)
+endif()
+
+# dink-sim font-options prints each flag's value as the compiler saw it; only
+# the names come from here. Written only on a change, so a configure run does
+# not rebuild main.cpp.
+set(DINK_FONT_OPTION_NAMES "")
+foreach(DINK_FONT_OPTION IN LISTS DINK_FONT_OPTIONS)
+  string(REGEX REPLACE "=.*$" "" DINK_FONT_OPTION_NAME "${DINK_FONT_OPTION}")
+  string(APPEND DINK_FONT_OPTION_NAMES "DINK_FONT_OPTION(${DINK_FONT_OPTION_NAME})\n")
+endforeach()
+set(DINK_GENERATED ${CMAKE_CURRENT_BINARY_DIR}/generated)
+set(DINK_FONT_OPTION_FILE ${DINK_GENERATED}/FontOptionNames.inc)
+set(DINK_FONT_OPTION_NAMES_NOW "<none>")
+if(EXISTS ${DINK_FONT_OPTION_FILE})
+  file(READ ${DINK_FONT_OPTION_FILE} DINK_FONT_OPTION_NAMES_NOW)
+endif()
+if(NOT "${DINK_FONT_OPTION_NAMES_NOW}" STREQUAL "${DINK_FONT_OPTION_NAMES}")
+  file(WRITE ${DINK_FONT_OPTION_FILE} "${DINK_FONT_OPTION_NAMES}")
+endif()
+
+add_executable(dink-sim ${CMAKE_CURRENT_LIST_DIR}/main.cpp)
+target_link_libraries(dink-sim PRIVATE dink_sim_core)
+target_include_directories(dink-sim PRIVATE ${DINK_GENERATED})
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/main.cpp PROPERTIES COMPILE_OPTIONS "${DINK_WARNINGS}")
