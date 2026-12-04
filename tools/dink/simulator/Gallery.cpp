@@ -36,6 +36,7 @@ constexpr Variant kVariants[] = {
 };
 constexpr size_t kVariantCount = sizeof(kVariants) / sizeof(kVariants[0]);
 
+constexpr uint8_t kOrientations = 2;
 constexpr int kPortraitWidth = Frames::kPanelHeight;
 constexpr int kPortraitHeight = Frames::kPanelWidth;
 
@@ -151,12 +152,12 @@ struct Shots {
   bool changed = false;
 };
 
-Shots shotsOf(const GalleryPaths& paths, const BoardDef& board, const StateDef& state) {
+Shots shotsOf(const GalleryPaths& paths, const BoardDef& board, const StateDef& state, bool landscape) {
   Shots shots;
   for (size_t v = 0; v < kVariantCount; ++v) {
     // A state with no Vietnamese image keeps showing its English one.
     const Lang lang = boards::hasVietnameseImage(state) ? kVariants[v].lang : Lang::En;
-    const std::string file = imageStem(state, kVariants[v].theme, lang) + ".png";
+    const std::string file = imageStem(state, kVariants[v].theme, lang, landscape) + ".png";
     const fs::path fresh = fs::path(paths.images) / board.name / file;
     if (!fs::exists(fresh)) continue;
     shots.fresh[v] = linkTo(fresh, paths.out);
@@ -170,13 +171,13 @@ Shots shotsOf(const GalleryPaths& paths, const BoardDef& board, const StateDef& 
 }
 
 // `caption` may be null: a state shown alone needs none.
-void writeImage(std::ostream& page, const StateDef& state, const std::string files[], const char* kind,
-                const std::string& alt, const char* caption) {
+void writeImage(std::ostream& page, bool landscape, const std::string files[], const char* kind, const std::string& alt,
+                const char* caption) {
   size_t first = 0;
   while (first < kVariantCount && files[first].empty()) ++first;
   if (first == kVariantCount) return;
-  const int width = state.landscape ? kPortraitHeight : kPortraitWidth;
-  const int height = state.landscape ? kPortraitWidth : kPortraitHeight;
+  const int width = landscape ? kPortraitHeight : kPortraitWidth;
+  const int height = landscape ? kPortraitWidth : kPortraitHeight;
 
   // The caption stands above, so the images of a row end on one line.
   page << "<figure" << (first == 0 ? "" : " hidden") << ">";
@@ -189,23 +190,30 @@ void writeImage(std::ostream& page, const StateDef& state, const std::string fil
   page << "></figure>\n";
 }
 
-void writeState(std::ostream& page, const BoardDef& board, const StateDef& state, const Shots& shots) {
+// `shots` holds the state upright and, where it has `count` two, on its side.
+void writeState(std::ostream& page, const BoardDef& board, const StateDef& state, const Shots shots[], uint8_t count) {
+  bool changed = false;
+  for (uint8_t o = 0; o < count; ++o) changed = changed || shots[o].changed;
   page << "<section class=\"state\" id=\"" << escaped(state.name) << "\">\n"
        << "<h2>" << escaped(state.name) << "</h2>\n"
        << "<p class=\"ids\">Contract: " << escaped(state.contractIds) << "</p>\n";
   if ((state.flags & boards::kStandInText) != 0) {
     page << "<p class=\"note\">The text block holds stand-in text, not the reading engine's layout.</p>\n";
   }
-  if (shots.changed) page << "<p class=\"note\">Changed since its approval.</p>\n";
-  if (shots.fresh[0].empty()) page << "<p class=\"note\">Not rendered.</p>\n";
+  if (changed) page << "<p class=\"note\">Changed since its approval.</p>\n";
+  if (shots[0].fresh[0].empty()) page << "<p class=\"note\">Not rendered.</p>\n";
   if (!boards::hasVietnameseImage(state)) {
     page << "<p class=\"note only-english\">No Vietnamese image: the English one is shown.</p>\n";
   }
-  page << "<div class=\"shots\">\n";
-  const std::string name = std::string(board.title) + ", " + state.name;
-  writeImage(page, state, shots.fresh, "fresh", name, shots.changed ? "Now" : nullptr);
-  writeImage(page, state, shots.approved, "approved", name + ", approved", "Approved");
-  page << "</div>\n</section>\n";
+  for (uint8_t o = 0; o < count; ++o) {
+    const bool landscape = o > 0;
+    const std::string name = std::string(board.title) + ", " + state.name + (landscape ? ", landscape" : "");
+    page << "<div class=\"shots\">\n";
+    writeImage(page, landscape, shots[o].fresh, "fresh", name, shots[o].changed ? "Now" : nullptr);
+    writeImage(page, landscape, shots[o].approved, "approved", name + ", approved", "Approved");
+    page << "</div>\n";
+  }
+  page << "</section>\n";
 }
 
 void writeHead(std::ostream& page, const std::string& title) {
@@ -258,9 +266,16 @@ int writeBoard(const GalleryPaths& paths, const BoardDef& board, std::string* fa
   if (!unavailable.empty()) page << "<p class=\"note\">Last approval: " << escaped(unavailable) << ".</p>\n";
   int changed = 0;
   for (uint16_t s = 0; s < board.stateCount; ++s) {
-    const Shots shots = shotsOf(paths, board, board.states[s]);
-    if (shots.changed) ++changed;
-    writeState(page, board, board.states[s], shots);
+    const StateDef& state = board.states[s];
+    Shots shots[kOrientations];
+    const uint8_t count = boards::orientationCount(state);
+    bool stateChanged = false;
+    for (uint8_t o = 0; o < count; ++o) {
+      shots[o] = shotsOf(paths, board, state, o > 0);
+      stateChanged = stateChanged || shots[o].changed;
+    }
+    if (stateChanged) ++changed;
+    writeState(page, board, state, shots, count);
   }
   page << "</main>\n<script>" << kScript << "</script>\n</body>\n</html>\n";
   return save(fs::path(paths.out) / (std::string(board.name) + ".html"), page, failedPath) ? changed : -1;
@@ -268,10 +283,10 @@ int writeBoard(const GalleryPaths& paths, const BoardDef& board, std::string* fa
 
 }  // namespace
 
-std::string imageStem(const StateDef& state, Theme theme, Lang lang) {
+std::string imageStem(const StateDef& state, Theme theme, Lang lang, bool landscape) {
   std::string stem = std::string(state.name) + (theme == Theme::Night ? ".night" : ".light");
   stem += lang == Lang::Vi ? ".vi" : ".en";
-  if (state.landscape) stem += ".landscape";
+  if (landscape) stem += ".landscape";
   return stem;
 }
 

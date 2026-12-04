@@ -114,7 +114,8 @@ TEST(Gallery, OnePagePerBoard) {
       const StateDef& state = board.states[s];
       const std::string name = dink::test::nameOf(board, state);
       const std::vector<std::string> tags = imageTags(blockOf(page, state));
-      ASSERT_EQ(tags.size(), 1u) << name;
+      // Upright first, then on its side where the state is shown so.
+      ASSERT_EQ(tags.size(), static_cast<size_t>(dink::boards::orientationCount(state))) << name;
 
       const std::string src = attribute(tags[0], "src");
       ASSERT_FALSE(src.empty()) << name;
@@ -124,8 +125,15 @@ TEST(Gallery, OnePagePerBoard) {
       ASSERT_TRUE(dink::sim::readPng(out + "/" + src, &image)) << src;
       EXPECT_EQ(attribute(tags[0], "width"), std::to_string(image.width)) << name;
       EXPECT_EQ(attribute(tags[0], "height"), std::to_string(image.height)) << name;
-      if (!state.landscape) {
-        EXPECT_EQ(attribute(tags[0], "width"), "684") << name;
+      EXPECT_EQ(attribute(tags[0], "width"), "684") << name;
+      if (state.landscape) {
+        const std::string wide = attribute(tags[1], "src");
+        EXPECT_NE(wide.find(".landscape.png"), std::string::npos) << wide;
+        Image side;
+        ASSERT_TRUE(dink::sim::readPng(out + "/" + wide, &side)) << wide;
+        EXPECT_EQ(side.width, 1216) << name;
+        EXPECT_EQ(attribute(tags[1], "width"), "1216") << name;
+        EXPECT_EQ(attribute(tags[1], "height"), "684") << name;
       }
 
       // What the two switches show: every theme, and Vietnamese where the

@@ -66,6 +66,10 @@ enum class StringId : int16_t {
   RebuildIndex,
   // "%1" is the number of books in a folder.
   BooksCount,
+  // "%1" is a number of minutes.
+  MinutesLeft,
+  CouldntOpenBook,
+  BackToLibrary,
   Count
 };
 

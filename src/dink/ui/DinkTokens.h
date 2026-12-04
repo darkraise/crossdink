@@ -22,6 +22,9 @@ inline constexpr uint16_t kReaderTextStep = 2;
 inline constexpr uint16_t kReaderTextDefault = 44;
 inline constexpr int16_t kReaderMarginMin = 24;
 inline constexpr int16_t kReaderMarginMax = 96;
+inline constexpr int16_t kReaderMarginDefault = 48;
+// A chapter heading wraps this far before it is cut.
+inline constexpr uint8_t kChapterHeadingLines = 2;
 inline constexpr int16_t kEdgeDeadBand = 24;
 
 // Keyboard keys are the one exception to the touch target: ten to a row.

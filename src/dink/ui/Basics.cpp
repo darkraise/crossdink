@@ -173,6 +173,10 @@ uint8_t labelText(Canvas& canvas, fui::Rect rect, const char* utf8, FontRole rol
   return static_cast<uint8_t>(lines.size());
 }
 
+void label(Canvas& canvas, fui::Rect block, const ReadingLine* lines, uint16_t lineCount, const ReadingStyle& style) {
+  canvas.readingText(block, lines, lineCount, style);
+}
+
 void rule(Canvas& canvas, fui::Rect rect) { canvas.target().fill(rect, paint(Tone::Ink)); }
 
 void icon(Canvas& canvas, fui::Rect rect, IconId id, Tone tone) {

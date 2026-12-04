@@ -106,13 +106,13 @@ TEST(BoardRules, ChromeIsOneBit) {
   // A board image is smoothed, so the rule is held on its twin: the same
   // state drawn with smoothing off, which must be solid and laid out alike.
   size_t swept = 0;
-  dink::test::forEachState([&](const BoardDef& board, const StateDef& state) {
+  dink::test::forEachShownState([&](const BoardDef& board, const StateDef& state, bool landscape) {
     if (isNegative(state)) return;
     for (const Lang lang : {Lang::En, Lang::Vi}) {
       if (lang == Lang::Vi && !dink::boards::hasVietnameseImage(state)) continue;
       const std::string name = dink::test::nameOf(board, state) + (lang == Lang::Vi ? " vi" : " en");
-      const RenderResult light = dink::sim::render(board, state, Theme::Light, lang, state.landscape);
-      const RenderResult night = dink::sim::render(board, state, Theme::Night, lang, state.landscape);
+      const RenderResult light = dink::sim::render(board, state, Theme::Light, lang, landscape);
+      const RenderResult night = dink::sim::render(board, state, Theme::Night, lang, landscape);
       ASSERT_FALSE(light.image.levels.empty()) << name;
       ASSERT_EQ(light.image.levels.size(), night.image.levels.size()) << name;
       EXPECT_EQ(imagePixelsThatDiffer(light, night), 0u) << name;
@@ -120,7 +120,7 @@ TEST(BoardRules, ChromeIsOneBit) {
       const Theme themes[] = {Theme::Light, Theme::Night};
       const RenderResult* smoothed[] = {&light, &night};
       for (size_t i = 0; i < 2; ++i) {
-        const RenderResult solid = dink::sim::render(board, state, themes[i], lang, state.landscape, false);
+        const RenderResult solid = dink::sim::render(board, state, themes[i], lang, landscape, false);
         EXPECT_EQ(grayChromePixels(solid), 0u) << name << (i == 0 ? " light" : " night");
         EXPECT_EQ(dink::ui::toJson(solid.record), dink::ui::toJson(smoothed[i]->record)) << name;
       }
@@ -151,10 +151,10 @@ TEST(BoardRules, ProbeHoldsGrayOnlyWhereItIsRecorded) {
 }
 
 TEST(BoardRules, TargetsMeetTheErgonomics) {
-  dink::test::forEachState([&](const BoardDef& board, const StateDef& state) {
+  dink::test::forEachShownState([&](const BoardDef& board, const StateDef& state, bool landscape) {
     if (isNegative(state)) return;
     for (const Lang lang : {Lang::En, Lang::Vi}) {
-      const RenderResult shot = dink::sim::render(board, state, Theme::Light, lang, state.landscape);
+      const RenderResult shot = dink::sim::render(board, state, Theme::Light, lang, landscape);
       EXPECT_EQ(ergonomicsFailures(shot.record), 0u) << dink::test::nameOf(board, state);
     }
   });
@@ -200,10 +200,10 @@ TEST(BoardRules, ErgonomicsCountsSizeAndSpacing) {
 }
 
 TEST(BoardRules, NoFixedLabelIsTruncated) {
-  dink::test::forEachState([&](const BoardDef& board, const StateDef& state) {
+  dink::test::forEachShownState([&](const BoardDef& board, const StateDef& state, bool landscape) {
     if (isNegative(state)) return;
     for (const Lang lang : {Lang::En, Lang::Vi}) {
-      const RenderResult shot = dink::sim::render(board, state, Theme::Light, lang, state.landscape);
+      const RenderResult shot = dink::sim::render(board, state, Theme::Light, lang, landscape);
       EXPECT_EQ(truncationFailures(shot.record), 0u) << dink::test::nameOf(board, state);
     }
   });
@@ -217,19 +217,19 @@ TEST(BoardRules, NoFixedLabelIsTruncated) {
 }
 
 TEST(BoardRules, EveryNegativeFixtureFailsARule) {
-  dink::test::forEachState([&](const BoardDef& board, const StateDef& state) {
+  dink::test::forEachShownState([&](const BoardDef& board, const StateDef& state, bool landscape) {
     if (!isNegative(state)) return;
-    const RenderResult shot = dink::sim::render(board, state, Theme::Light, Lang::En, state.landscape);
+    const RenderResult shot = dink::sim::render(board, state, Theme::Light, Lang::En, landscape);
     EXPECT_GT(ergonomicsFailures(shot.record) + truncationFailures(shot.record), 0u)
         << dink::test::nameOf(board, state);
   });
 }
 
 TEST(BoardRules, ListsPageAndNeverScroll) {
-  dink::test::forEachState([&](const BoardDef& board, const StateDef& state) {
+  dink::test::forEachShownState([&](const BoardDef& board, const StateDef& state, bool landscape) {
     if (isNegative(state)) return;
     for (const Lang lang : {Lang::En, Lang::Vi}) {
-      const RenderResult shot = dink::sim::render(board, state, Theme::Light, lang, state.landscape);
+      const RenderResult shot = dink::sim::render(board, state, Theme::Light, lang, landscape);
       const std::string name = dink::test::nameOf(board, state);
       EXPECT_FALSE(shot.record.scrollIndicator) << name;
       if ((state.flags & dink::boards::kPagedList) != 0) {

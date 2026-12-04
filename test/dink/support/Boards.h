@@ -18,6 +18,14 @@ void forEachState(Visit visit) {
   }
 }
 
+// Calls `visit(board, state, landscape)` once for each way a state is shown.
+template <typename Visit>
+void forEachShownState(Visit visit) {
+  forEachState([&](const boards::BoardDef& board, const boards::StateDef& state) {
+    for (uint8_t o = 0; o < boards::orientationCount(state); ++o) visit(board, state, o > 0);
+  });
+}
+
 inline const boards::BoardDef* findBoard(const char* name) {
   uint16_t count = 0;
   const boards::BoardDef* all = boards::catalogue(&count);

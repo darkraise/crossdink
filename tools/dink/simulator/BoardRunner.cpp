@@ -182,6 +182,8 @@ const char* actionName(Action action) {
       return "OpenFolder";
     case Action::RebuildIndex:
       return "RebuildIndex";
+    case Action::CancelOpen:
+      return "CancelOpen";
   }
   return "?";
 }

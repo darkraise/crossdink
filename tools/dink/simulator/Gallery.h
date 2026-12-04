@@ -8,8 +8,9 @@
 namespace dink::sim {
 
 // The name `dink-sim render` gives a state's image and record, without the
-// extension: <state>.<light|night>.<en|vi>[.landscape].
-std::string imageStem(const boards::StateDef& state, ui::Theme theme, ui::Lang lang);
+// extension: <state>.<light|night>.<en|vi>, with .landscape after it for the
+// state shown on its side.
+std::string imageStem(const boards::StateDef& state, ui::Theme theme, ui::Lang lang, bool landscape);
 
 struct GalleryPaths {
   // Where `dink-sim render` wrote: one folder per board.

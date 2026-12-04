@@ -44,6 +44,7 @@ struct StateDef {
   const char* contractIds;
   uint8_t matrix;
   uint8_t flags;
+  // Shown on its side as well, at 1216x684.
   bool landscape;
   const InputStep* script;
   uint8_t scriptLength;
@@ -74,9 +75,14 @@ const BoardDef* catalogue(uint16_t* count);
 // it. Every state is still laid out in both languages.
 inline bool hasVietnameseImage(const StateDef& state) { return (state.matrix & (kPopulated | kWorstCase)) != 0; }
 
+// Every state is shown upright; one flagged landscape is then shown on its
+// side too. The second orientation is the landscape one.
+inline uint8_t orientationCount(const StateDef& state) { return state.landscape ? 2 : 1; }
+
 const BoardDef& componentsBoard();
 const BoardDef& homeBoard();
 const BoardDef& libraryBoard();
+const BoardDef& readingPageBoard();
 
 // The board the runner's own tests use; in the catalogue only where the build
 // asks for it.

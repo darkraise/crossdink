@@ -29,4 +29,8 @@ void formatText(char* out, size_t size, StringId pattern, Lang lang, uint32_t fi
 // "Couldn't open Dune. The file is missing.". A null text is an empty one.
 void formatQuoting(char* out, size_t size, StringId pattern, Lang lang, const char* text, uint8_t maxChars);
 
+// Two texts a strip shows side by side, with a middle dot between them:
+// "12 min left · 14%".
+void formatPair(char* out, size_t size, const char* first, const char* second);
+
 }  // namespace dink::ui

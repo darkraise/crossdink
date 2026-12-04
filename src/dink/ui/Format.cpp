@@ -104,4 +104,14 @@ void formatQuoting(char* out, size_t size, StringId pattern, Lang lang, const ch
   }
 }
 
+void formatPair(char* out, size_t size, const char* first, const char* second) {
+  if (size == 0) return;
+  constexpr char kBetween[] = " · ";
+  size_t used = 0;
+  for (const char* part : {first, kBetween, second}) {
+    for (const char* p = part; p != nullptr && *p != '\0' && used + 1 < size; ++p) out[used++] = *p;
+  }
+  out[used] = '\0';
+}
+
 }  // namespace dink::ui

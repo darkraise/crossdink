@@ -10,6 +10,7 @@
 #include "BoardRunner.h"
 #include "Gallery.h"
 #include "Png.h"
+#include "StandInText.h"
 #include "catalogue/Catalogue.h"
 #include "dink/ui/Canvas.h"
 #include "dink/ui/Record.h"
@@ -180,24 +181,31 @@ int render(int argc, char** argv) {
     std::fprintf(stderr, "dink-sim: cannot read fixture %s\n", missing.c_str());
     return kExitUsage;
   }
+  for (const Lang lang : {Lang::En, Lang::Vi}) {
+    if (!dink::sim::standInProse(lang).empty()) continue;
+    std::fprintf(stderr, "dink-sim: cannot read fixture %s\n", dink::sim::standInProsePath(lang).c_str());
+    return kExitUsage;
+  }
 
   for (const Job& job : jobs) {
     const std::string folder = args.out + "/" + job.board->name;
     std::error_code error;
     std::filesystem::create_directories(folder, error);
     if (error) return cannotWrite(folder);
-    for (const Theme theme : themes) {
-      for (const Lang lang : langs) {
-        const dink::sim::RenderResult result =
-            dink::sim::render(*job.board, *job.state, theme, lang, job.state->landscape);
-        const std::string stem = folder + "/" + dink::sim::imageStem(*job.state, theme, lang);
-        // Every state is laid out in Vietnamese, so its record is always
-        // written; the image only where the state has one.
-        const bool hasImage = lang == Lang::En || dink::boards::hasVietnameseImage(*job.state);
-        if (hasImage && !dink::sim::writePng(stem + ".png", result.image)) return cannotWrite(stem + ".png");
-        if (!writeText(stem + ".json", dink::ui::toJson(result.record))) return cannotWrite(stem + ".json");
-        for (const dink::sim::RaisedAction& raised : result.actions) {
-          std::printf("action: %s %d\n", dink::sim::actionName(raised.action), raised.value);
+    for (uint8_t o = 0; o < dink::boards::orientationCount(*job.state); ++o) {
+      const bool landscape = o > 0;
+      for (const Theme theme : themes) {
+        for (const Lang lang : langs) {
+          const dink::sim::RenderResult result = dink::sim::render(*job.board, *job.state, theme, lang, landscape);
+          const std::string stem = folder + "/" + dink::sim::imageStem(*job.state, theme, lang, landscape);
+          // Every state is laid out in Vietnamese, so its record is always
+          // written; the image only where the state has one.
+          const bool hasImage = lang == Lang::En || dink::boards::hasVietnameseImage(*job.state);
+          if (hasImage && !dink::sim::writePng(stem + ".png", result.image)) return cannotWrite(stem + ".png");
+          if (!writeText(stem + ".json", dink::ui::toJson(result.record))) return cannotWrite(stem + ".json");
+          for (const dink::sim::RaisedAction& raised : result.actions) {
+            std::printf("action: %s %d\n", dink::sim::actionName(raised.action), raised.value);
+          }
         }
       }
     }

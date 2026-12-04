@@ -53,6 +53,7 @@ dink_test(dink_components_test ComponentsTest.cpp)
 dink_test(dink_gallery_test GalleryTest.cpp)
 dink_test(dink_home_test HomeTest.cpp)
 dink_test(dink_library_test LibraryTest.cpp)
+dink_test(dink_reading_page_test ReadingPageTest.cpp)
 dink_test(dink_smooth_test SmoothTest.cpp)
 
 # The runner's tests start the simulator and the font option script.

@@ -39,6 +39,8 @@ enum class Action : uint16_t {
   // The value is the row's place on the page.
   OpenFolder,
   RebuildIndex,
+  // Stops a book that is still being opened.
+  CancelOpen,
 };
 
 }  // namespace dink

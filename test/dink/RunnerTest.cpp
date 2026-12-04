@@ -92,14 +92,14 @@ Image sized(const std::string& path) {
 
 TEST(Runner, SameInputsSamePixels) {
   size_t rendered = 0;
-  dink::test::forEachState([&](const BoardDef& board, const StateDef& state) {
+  dink::test::forEachShownState([&](const BoardDef& board, const StateDef& state, bool landscape) {
     for (const Theme theme : {Theme::Light, Theme::Night}) {
       for (const Lang lang : {Lang::En, Lang::Vi}) {
-        const RenderResult first = dink::sim::render(board, state, theme, lang, state.landscape);
-        const RenderResult second = dink::sim::render(board, state, theme, lang, state.landscape);
+        const RenderResult first = dink::sim::render(board, state, theme, lang, landscape);
+        const RenderResult second = dink::sim::render(board, state, theme, lang, landscape);
         const std::string name = dink::test::nameOf(board, state);
-        ASSERT_EQ(first.image.width, state.landscape ? kPortraitHeight : kPortraitWidth) << name;
-        ASSERT_EQ(first.image.height, state.landscape ? kPortraitWidth : kPortraitHeight) << name;
+        ASSERT_EQ(first.image.width, landscape ? kPortraitHeight : kPortraitWidth) << name;
+        ASSERT_EQ(first.image.height, landscape ? kPortraitWidth : kPortraitHeight) << name;
         EXPECT_EQ(dink::sim::fnv1a64(first.image), dink::sim::fnv1a64(second.image)) << name;
         ++rendered;
       }
@@ -161,7 +161,11 @@ TEST(Runner, RenderWritesNamedFiles) {
     EXPECT_EQ(image.height, kPortraitWidth) << name;
   }
   EXPECT_TRUE(fs::exists(out + "/probe/landscape.light.en.landscape.json"));
-  EXPECT_FALSE(fs::exists(out + "/probe/landscape.light.en.png"));
+  // A state shown on its side is shown upright as well.
+  const Image upright = sized(out + "/probe/landscape.light.en.png");
+  EXPECT_EQ(upright.width, kPortraitWidth);
+  EXPECT_EQ(upright.height, kPortraitHeight);
+  EXPECT_TRUE(fs::exists(out + "/probe/landscape.light.en.json"));
 
   // A state with nothing to read in Vietnamese is still laid out in it.
   EXPECT_TRUE(fs::exists(out + "/probe/too-small.light.en.png"));
