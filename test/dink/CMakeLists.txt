@@ -1,0 +1,49 @@
+cmake_minimum_required(VERSION 3.16)
+project(dink_tests C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+include(FetchContent)
+
+FetchContent_Declare(
+  googletest
+  GIT_REPOSITORY https://github.com/google/googletest.git
+  GIT_TAG v1.17.0
+)
+
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(googletest)
+
+get_filename_component(DINK_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+add_subdirectory(${DINK_REPO_ROOT}/tools/dink/simulator dink-sim)
+
+enable_testing()
+include(GoogleTest)
+
+# Tests write their images into the build directory, never into the tree.
+function(dink_test name)
+  add_executable(${name} ${ARGN})
+  target_link_libraries(${name} PRIVATE dink_sim_core GTest::gtest_main)
+  target_compile_options(${name} PRIVATE -Wall -Wextra -pedantic)
+  gtest_discover_tests(${name} WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+endfunction()
+
+dink_test(dink_chain_test ChainTest.cpp)
+dink_test(dink_png_test PngTest.cpp)
+
+# The host build takes its font options from platformio.ini; this asks
+# PlatformIO what the firmware environment really builds with.
+add_test(
+  NAME dink-font-options
+  COMMAND bash -c "source tools/dink/env.sh && dink_pio project config --json-output > '${CMAKE_BINARY_DIR}/project-config.json' && python tools/dink/simulator/font_options.py --ini platformio.ini --env metalio_eink4_plus --compare '${CMAKE_BINARY_DIR}/project-config.json'"
+  WORKING_DIRECTORY ${DINK_REPO_ROOT}
+)
+set_tests_properties(dink-font-options PROPERTIES TIMEOUT 600)

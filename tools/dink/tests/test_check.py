@@ -31,6 +31,9 @@ if [ "${1:-}" = --build ]; then
     exit 1
   fi
   [ ! -e "$DINK_STUB_DIR/build.fail" ] || exit 1
+  case "${2:-}" in
+    */build/dink/test-dink) [ ! -e "$DINK_STUB_DIR/build.dink.fail" ] || exit 1 ;;
+  esac
 fi
 exit 0
 """
@@ -63,6 +66,9 @@ case " $* " in
 esac
 printf '%s %s\\n' "${PYTHONUTF8:-}" "${PYTHONIOENCODING:-}" >> "$DINK_STUB_DIR/ctest.env"
 [ ! -e "$DINK_STUB_DIR/ctest.out" ] || cat "$DINK_STUB_DIR/ctest.out"
+case "$PWD" in
+  */build/dink/test-dink) [ ! -e "$DINK_STUB_DIR/ctest.dink.exit" ] || exit "$(cat "$DINK_STUB_DIR/ctest.dink.exit")" ;;
+esac
 [ ! -e "$DINK_STUB_DIR/ctest.exit" ] || exit "$(cat "$DINK_STUB_DIR/ctest.exit")"
 exit 0
 """
@@ -486,6 +492,65 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertRegex(report.read_text(encoding="utf-8"), r"(?m)^\| format \| .* \| fail \| \d+ \|$")
         self.assertEqual(fixture.calls("clang-format"), [])
+
+
+class CheckHostTests(unittest.TestCase):
+    def fixture(self, *, with_dink: bool) -> Fixture:
+        fixture = Fixture(self, roots=("test/dink/",))
+        if with_dink:
+            write(fixture.root / "test/dink/CMakeLists.txt", "cmake_minimum_required(VERSION 3.16)\n")
+            git(fixture.root, "add", "test/dink")
+            git(fixture.root, "commit", "-q", "-m", "dink tests")
+            # The cmake stub configures nothing, so the build directory is made here.
+            (fixture.root / "build/dink/test-dink").mkdir(parents=True)
+        return fixture
+
+    def test_dink_project_runs_after_upstream(self):
+        fixture = self.fixture(with_dink=True)
+        result = fixture.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [f"check: {step} ok" for step in STEPS])
+
+        where = fixture.root.as_posix()
+        configures = fixture.calls("cmake", "-S ")
+        self.assertEqual(len(configures), 2, configures)
+        self.assertTrue(configures[0].startswith(f"-S {where}/test -B {where}/build/test "), configures[0])
+        interpreter = sys.executable.replace("\\", "/")
+        self.assertEqual(
+            configures[1],
+            f"-S {where}/test/dink -B {where}/build/dink/test-dink -G Ninja -DCMAKE_BUILD_TYPE=Release"
+            f" -DPython3_EXECUTABLE={interpreter}")
+        self.assertTrue(fixture.calls("cmake", f"--build {where}/build/dink/test-dink"))
+
+        directories = (fixture.stub_dir / "ctest.dirs").read_text().splitlines()
+        self.assertEqual(len(directories), 3, directories)
+        for directory in directories[:2]:
+            self.assertTrue(Path(directory).samefile(fixture.root / "build/test"), directory)
+        self.assertTrue(Path(directories[2]).samefile(fixture.root / "build/dink/test-dink"), directories[2])
+        self.assertEqual(fixture.ctest_runs()[-1], "--output-on-failure -j 8")
+
+    def test_dink_project_failure_fails_host_tests(self):
+        fixture = self.fixture(with_dink=True)
+        write(fixture.stub_dir / "ctest.dink.exit", "8")
+        result = fixture.check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("check: host-tests FAILED — see build/dink/logs/host-tests.log", result.stdout.splitlines())
+
+    def test_dink_project_build_failure_fails_host_tests(self):
+        fixture = self.fixture(with_dink=True)
+        write(fixture.stub_dir / "build.dink.fail", "")
+        result = fixture.check()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("check: host-tests FAILED — see build/dink/logs/host-tests.log", result.stdout.splitlines())
+        directories = (fixture.stub_dir / "ctest.dirs").read_text().splitlines()
+        self.assertEqual(len(directories), 2, directories)
+
+    def test_dink_project_absent_is_skipped(self):
+        fixture = self.fixture(with_dink=False)
+        result = fixture.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([line for line in fixture.calls("cmake") if "test/dink" in line or "test-dink" in line], [])
+        self.assertEqual(len((fixture.stub_dir / "ctest.dirs").read_text().splitlines()), 2)
 
 
 if __name__ == "__main__":
