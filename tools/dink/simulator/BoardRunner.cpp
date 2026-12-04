@@ -130,6 +130,16 @@ const char* actionName(Action action) {
       return "Back";
     case Action::OpenTab:
       return "OpenTab";
+    case Action::ContinueReading:
+      return "ContinueReading";
+    case Action::OpenBook:
+      return "OpenBook";
+    case Action::OpenLibrary:
+      return "OpenLibrary";
+    case Action::AddBooks:
+      return "AddBooks";
+    case Action::Undo:
+      return "Undo";
   }
   return "?";
 }

@@ -7,6 +7,7 @@
 #include "Fonts.h"
 #include "Icons.h"
 #include "Strings.h"
+#include "Theme.h"
 #include "Toolkit.h"
 
 namespace dink::ui {
@@ -18,14 +19,16 @@ enum class Align : uint8_t { Start, Centre, End };
 
 // A fixed label in the canvas's language, on one line. It is never shortened:
 // one that does not fit is drawn whole and recorded as truncated.
-void label(Canvas& canvas, fui::Rect rect, StringId id, FontRole role, Align align);
+void label(Canvas& canvas, fui::Rect rect, StringId id, FontRole role, Align align, Tone tone = Tone::Ink);
 
 // Data text, such as a book title: wrapped on spaces up to `maxLines`, the
-// last line ending in an ellipsis when the text is longer.
-void labelText(Canvas& canvas, fui::Rect rect, const char* utf8, FontRole role, Align align, uint8_t maxLines);
+// last line ending in an ellipsis when the text is longer. Returns the number
+// of lines drawn. A block taller than `rect` starts at its top.
+uint8_t labelText(Canvas& canvas, fui::Rect rect, const char* utf8, FontRole role, Align align, uint8_t maxLines,
+                  Tone tone = Tone::Ink);
 
 void rule(Canvas& canvas, fui::Rect rect);
-void icon(Canvas& canvas, fui::Rect rect, IconId id);
+void icon(Canvas& canvas, fui::Rect rect, IconId id, Tone tone = Tone::Ink);
 void image(Canvas& canvas, fui::Rect rect, const GrayImage& image);
 
 // Declares what a tap on `drawn` raises. The hit area is `drawn` grown about

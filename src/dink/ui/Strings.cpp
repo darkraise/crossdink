@@ -15,8 +15,19 @@ struct Entry {
 
 // In StringId order.
 constexpr Entry kStrings[] = {
-    {"Home", "Trang chủ"},   {"Library", "Thư viện"}, {"Stats", "Thống kê"},
-    {"Settings", "Cài đặt"}, {"Back", "Quay lại"},    {"Search", "Tìm kiếm"},
+    {"Home", "Trang chủ"},
+    {"Library", "Thư viện"},
+    {"Stats", "Thống kê"},
+    {"Settings", "Cài đặt"},
+    {"Back", "Quay lại"},
+    {"Search", "Tìm kiếm"},
+    {"Continue reading", "Đọc tiếp"},
+    {"No books yet", "Chưa có sách"},
+    {"Add books", "Thêm sách"},
+    {"Nothing in progress", "Chưa đọc dở cuốn nào"},
+    {"Open library", "Mở thư viện"},
+    {"Marked as finished", "Đã đánh dấu đọc xong"},
+    {"Undo", "Hoàn tác"},
 };
 
 static_assert(sizeof(kStrings) / sizeof(kStrings[0]) == static_cast<size_t>(StringId::Count), "one entry per StringId");

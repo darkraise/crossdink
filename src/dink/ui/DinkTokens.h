@@ -59,4 +59,29 @@ inline constexpr int16_t kSpace5 = 48;
 inline constexpr uint8_t kGlyphThreshold = 128;
 inline constexpr Hinting kChromeHinting = Hinting::Light;
 
+inline constexpr int16_t kHairline = 1;
+// The ring key focus draws around a target: this far from it, this thick.
+inline constexpr int16_t kFocusRingGap = 4;
+inline constexpr int16_t kFocusRingWidth = 4;
+// A control that cannot be used is never gray: its box loses its fill and
+// keeps a thin outline, whole or dashed.
+enum class DisabledPattern : uint8_t { Outline, Dashed };
+inline constexpr DisabledPattern kDisabledPattern = DisabledPattern::Outline;
+inline constexpr int16_t kDashLength = 8;
+
+// Components.
+inline constexpr uint16_t kPermilleMax = 1000;
+inline constexpr int16_t kStatusStripHeight = 56;
+inline constexpr int16_t kBatteryWidth = 36;
+inline constexpr int16_t kBatteryHeight = 18;
+inline constexpr int16_t kTabBarHeight = 120;
+inline constexpr uint8_t kTabCount = 4;
+inline constexpr int16_t kButtonHeight = 72;
+inline constexpr int16_t kProgressHeight = 8;
+inline constexpr uint8_t kTitleLines = 2;
+inline constexpr uint8_t kPlaceholderLines = 4;
+inline constexpr uint8_t kMessageLines = 2;
+inline constexpr int16_t kToastHeight = 136;
+inline constexpr int16_t kEmptyStateHeight = 320;
+
 }  // namespace dink::tokens

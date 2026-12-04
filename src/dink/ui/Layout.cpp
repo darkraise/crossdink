@@ -40,6 +40,14 @@ void splitColumn(fui::Rect rect, uint8_t count, int16_t gap, fui::Rect* out) {
   }
 }
 
+int16_t lineHeight(Canvas& canvas, FontRole role) { return canvas.target().lineHeight(fontId(canvas.fonts(), role)); }
+
+int16_t textWidth(Canvas& canvas, const char* utf8, FontRole role) {
+  fui::TextStyle style;
+  style.font = fontId(canvas.fonts(), role);
+  return canvas.target().measureText(style.font, utf8, style).width;
+}
+
 fui::Rect screenBody(const Canvas& canvas) { return inset(canvas.screen(), tokens::kScreenMargin); }
 
 }  // namespace dink::ui

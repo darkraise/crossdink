@@ -6,7 +6,18 @@
 
 namespace dink::ui {
 
-enum class IconId : uint8_t { Battery, Bookmark, NewMark, Back, Search, ChevronLeft, ChevronRight, Count };
+enum class IconId : uint8_t {
+  Battery,
+  Bookmark,
+  NewMark,
+  Back,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Charging,
+  Alert,
+  Count
+};
 
 inline constexpr uint8_t kIconRowBytes = tokens::kIconSize / 8;
 
@@ -111,6 +122,21 @@ constexpr IconMask search() {
   return mask;
 }
 
+constexpr IconMask charging() {
+  IconMask mask{};
+  stroke(mask, 18, 3, 9, 16, 3);
+  box(mask, 9, 15, 22, 17);
+  stroke(mask, 20, 16, 11, 28, 3);
+  return mask;
+}
+
+constexpr IconMask alert() {
+  IconMask mask{};
+  box(mask, 14, 5, 17, 19);
+  box(mask, 14, 23, 17, 26);
+  return mask;
+}
+
 inline constexpr IconMask kBattery = battery();
 inline constexpr IconMask kBookmark = bookmark();
 inline constexpr IconMask kNewMark = newMark();
@@ -118,6 +144,8 @@ inline constexpr IconMask kBack = back();
 inline constexpr IconMask kSearch = search();
 inline constexpr IconMask kChevronLeft = chevron(true);
 inline constexpr IconMask kChevronRight = chevron(false);
+inline constexpr IconMask kCharging = charging();
+inline constexpr IconMask kAlert = alert();
 
 }  // namespace icons
 
@@ -135,6 +163,10 @@ constexpr const IconMask& iconMask(IconId id) {
       return icons::kSearch;
     case IconId::ChevronLeft:
       return icons::kChevronLeft;
+    case IconId::Charging:
+      return icons::kCharging;
+    case IconId::Alert:
+      return icons::kAlert;
     case IconId::ChevronRight:
     case IconId::Count:
       break;

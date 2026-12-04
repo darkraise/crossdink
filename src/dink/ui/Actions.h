@@ -10,6 +10,11 @@ enum class Action : uint16_t {
   None = 0,
   Back,
   OpenTab,
+  ContinueReading,
+  OpenBook,
+  OpenLibrary,
+  AddBooks,
+  Undo,
 };
 
 }  // namespace dink

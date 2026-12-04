@@ -74,6 +74,8 @@ const BoardDef* catalogue(uint16_t* count);
 // it. Every state is still laid out in both languages.
 inline bool hasVietnameseImage(const StateDef& state) { return (state.matrix & (kPopulated | kWorstCase)) != 0; }
 
+const BoardDef& componentsBoard();
+
 // The board the runner's own tests use; in the catalogue only where the build
 // asks for it.
 const BoardDef& probeBoard();

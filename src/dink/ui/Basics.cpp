@@ -125,10 +125,11 @@ void grow(int16_t* start, int16_t* length, int16_t minimum) {
 
 }  // namespace
 
-void label(Canvas& canvas, fui::Rect rect, StringId id, FontRole role, Align align) {
+void label(Canvas& canvas, fui::Rect rect, StringId id, FontRole role, Align align, Tone tone) {
   const char* text = tr(id, canvas.lang());
   fui::TextStyle style;
   style.font = fontId(canvas.fonts(), role);
+  style.color = paint(tone).color;
   style.align = toolkitAlign(align);
   const int16_t width = widthOf(canvas, style, text);
   fui::Rect drawn = rect;
@@ -142,9 +143,11 @@ void label(Canvas& canvas, fui::Rect rect, StringId id, FontRole role, Align ali
   recordLabel(canvas, rect, static_cast<int16_t>(id), text, 1, false);
 }
 
-void labelText(Canvas& canvas, fui::Rect rect, const char* utf8, FontRole role, Align align, uint8_t maxLines) {
+uint8_t labelText(Canvas& canvas, fui::Rect rect, const char* utf8, FontRole role, Align align, uint8_t maxLines,
+                  Tone tone) {
   fui::TextStyle style;
   style.font = fontId(canvas.fonts(), role);
+  style.color = paint(tone).color;
   style.align = toolkitAlign(align);
   std::vector<std::string> lines;
   const bool ellipsised = wrap(canvas, style, utf8, rect.width, maxLines > 0 ? maxLines : 1, &lines);
@@ -157,17 +160,18 @@ void labelText(Canvas& canvas, fui::Rect rect, const char* utf8, FontRole role, 
     y = static_cast<int16_t>(y + lineHeight);
   }
   recordLabel(canvas, rect, -1, utf8, static_cast<uint8_t>(lines.size()), ellipsised);
+  return static_cast<uint8_t>(lines.size());
 }
 
-void rule(Canvas& canvas, fui::Rect rect) { canvas.target().fill(rect, fui::Paint::solid(fui::Color::Black)); }
+void rule(Canvas& canvas, fui::Rect rect) { canvas.target().fill(rect, paint(Tone::Ink)); }
 
-void icon(Canvas& canvas, fui::Rect rect, IconId id) {
+void icon(Canvas& canvas, fui::Rect rect, IconId id, Tone tone) {
   fui::BitmapRef bitmap;
   bitmap.data = iconMask(id).bits;
   bitmap.width = static_cast<uint16_t>(tokens::kIconSize);
   bitmap.height = static_cast<uint16_t>(tokens::kIconSize);
   bitmap.format = fui::BitmapFormat::BW1;
-  canvas.target().bitmap(rect, bitmap, fui::BitmapMode::Center, fui::Paint::solid(fui::Color::Black));
+  canvas.target().bitmap(rect, bitmap, fui::BitmapMode::Center, paint(tone));
 }
 
 void image(Canvas& canvas, fui::Rect rect, const GrayImage& image) { canvas.image(rect, image); }
