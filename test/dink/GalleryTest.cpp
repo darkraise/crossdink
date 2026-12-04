@@ -207,6 +207,25 @@ TEST(Gallery, ShowsApprovedBesideChanged) {
   EXPECT_EQ(imageTags(blockOf(page, *dink::test::findState(*probe, "pressed"))).size(), 1u);
 }
 
+TEST(Gallery, SaysWhenTheApprovedImagesAreGone) {
+  const std::string approved = scratchFolder("gone-approved");
+  fs::create_directories(approved);
+  const std::string message = "approved images unavailable (commit deadbee not found)";
+  std::ofstream(approved + "/unavailable.txt", std::ios::binary) << "probe: " << message << "\n";
+
+  const std::string out = scratchFolder("gone");
+  dink::sim::GalleryPaths paths;
+  paths.images = renderedImages();
+  paths.out = out;
+  paths.approved = approved;
+  std::string failed;
+  ASSERT_TRUE(dink::sim::writeGallery(paths, &failed)) << failed;
+
+  EXPECT_NE(readFile(out + "/probe.html").find("<p class=\"note\">Last approval: " + message + ".</p>"),
+            std::string::npos);
+  EXPECT_EQ(readFile(out + "/components.html").find("unavailable"), std::string::npos);
+}
+
 TEST(Gallery, NoNetworkReferences) {
   const std::string out = scratchFolder("offline");
   dink::sim::GalleryPaths paths;

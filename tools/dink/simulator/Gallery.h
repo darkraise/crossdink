@@ -16,7 +16,9 @@ struct GalleryPaths {
   std::string images;
   // Where the pages go.
   std::string out;
-  // The approved images, one folder per board; empty or absent for none.
+  // The approved images, one folder per board; empty or absent for none. A
+  // line `<board>: <message>` of unavailable.txt in it is shown on that
+  // board's page.
   std::string approved;
 };
 

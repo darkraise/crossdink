@@ -227,6 +227,18 @@ bool save(const fs::path& path, const std::ostringstream& page, std::string* fai
   return false;
 }
 
+// What the approval record says in place of the board's approved images, or
+// nothing: a line `<board>: <message>` of unavailable.txt beside them.
+std::string unavailableNote(const GalleryPaths& paths, const BoardDef& board) {
+  if (paths.approved.empty()) return "";
+  std::ifstream file(fs::path(paths.approved) / "unavailable.txt");
+  const std::string prefix = std::string(board.name) + ": ";
+  for (std::string line; std::getline(file, line);) {
+    if (line.compare(0, prefix.size(), prefix) == 0) return line.substr(prefix.size());
+  }
+  return "";
+}
+
 // Writes the board's page and returns how many of its states changed, or -1.
 int writeBoard(const GalleryPaths& paths, const BoardDef& board, std::string* failedPath) {
   std::ostringstream page;
@@ -242,6 +254,8 @@ int writeBoard(const GalleryPaths& paths, const BoardDef& board, std::string* fa
     page << "<a href=\"#" << name << "\">" << name << "</a>\n";
   }
   page << "</nav>\n<main>\n";
+  const std::string unavailable = unavailableNote(paths, board);
+  if (!unavailable.empty()) page << "<p class=\"note\">Last approval: " << escaped(unavailable) << ".</p>\n";
   int changed = 0;
   for (uint16_t s = 0; s < board.stateCount; ++s) {
     const Shots shots = shotsOf(paths, board, board.states[s]);

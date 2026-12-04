@@ -3,6 +3,14 @@
 # the gallery beside the images. Nothing here writes to a device.
 #
 #   tools/dink/boards [--no-build]
+#   tools/dink/boards [--no-build] --check
+#   tools/dink/boards [--no-build] --approve <board>... --words "<the owner's words>"
+#   tools/dink/boards [--no-build] --update <board>...
+#   tools/dink/boards [--no-build] --approved
+#
+# The four commands keep the approval record under docs/dink/boards/ and are
+# tools/dink/boards.py's; each runs after the render and before the gallery,
+# and its exit status is this script's.
 #
 # DINK_SIM names a dink-sim binary to use as it is; nothing is built then.
 
@@ -13,16 +21,29 @@ cd "$DINK_ROOT" || exit 1
 BUILD=build/dink/sim
 OUT=build/dink/boards
 build=1
+record=()
 
-for arg in "$@"; do
-  case "$arg" in
+usage() {
+  echo "boards: $1" >&2
+  echo "usage: tools/dink/boards [--no-build] [--check | --approved | --update <board>... |" >&2
+  echo "                          --approve <board>... --words \"<words>\"]" >&2
+  exit 2
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
     --no-build) build=0 ;;
-    *)
-      echo "boards: unknown option $arg" >&2
-      echo "usage: tools/dink/boards [--no-build]" >&2
-      exit 2
+    --check | --approved | --approve | --update) record+=("$1") ;;
+    --words)
+      [ $# -ge 2 ] || usage "--words needs the owner's words"
+      # One argument, so words that start with a dash stay words.
+      record+=("--words=$2")
+      shift
       ;;
+    --*) usage "unknown option $1" ;;
+    *) record+=("$1") ;;
   esac
+  shift
 done
 
 if [ -n "${DINK_SIM:-}" ]; then
@@ -48,8 +69,19 @@ mkdir -p "$OUT"
 count=$(find "$OUT" -name '*.png' | wc -l | tr -d ' \r')
 echo "boards: $count images in $OUT"
 
-"$sim" gallery --images "$OUT" --out "$OUT" --approved docs/dink/boards || exit 1
+status=0
+if [ ${#record[@]} -gt 0 ]; then
+  DINK_SIM=$sim python tools/dink/boards.py --rendered "${record[@]}"
+  status=$?
+  # Bad usage: nothing was read or written, so there is nothing to show.
+  [ "$status" = 2 ] && exit 2
+fi
+
+# A pending board is shown beside the images the owner last approved.
+DINK_SIM=$sim python tools/dink/boards.py --export-approved "$OUT/approved" || exit 1
+"$sim" gallery --images "$OUT" --out "$OUT" --approved "$OUT/approved" || exit 1
 # A path the owner can paste into a browser on this machine.
 index=$PWD/$OUT/index.html
 if command -v cygpath >/dev/null 2>&1; then index=$(cygpath -m "$index"); fi
 echo "boards: gallery $index"
+exit "$status"

@@ -83,3 +83,16 @@ add_test(
   WORKING_DIRECTORY ${DINK_REPO_ROOT}
 )
 set_tests_properties(dink-font-options PROPERTIES TIMEOUT 600)
+
+# The committed board images against a fresh render. It deletes and rewrites
+# build/dink/boards/, so it never runs beside another test.
+add_test(
+  NAME dink-boards-check
+  COMMAND bash tools/dink/boards --check --no-build
+  WORKING_DIRECTORY ${DINK_REPO_ROOT}
+)
+set_tests_properties(dink-boards-check PROPERTIES
+  ENVIRONMENT "DINK_SIM=$<TARGET_FILE:dink-sim>"
+  RUN_SERIAL TRUE
+  TIMEOUT 900
+)
