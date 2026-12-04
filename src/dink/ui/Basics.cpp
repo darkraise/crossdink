@@ -126,7 +126,11 @@ void grow(int16_t* start, int16_t* length, int16_t minimum) {
 }  // namespace
 
 void label(Canvas& canvas, fui::Rect rect, StringId id, FontRole role, Align align, Tone tone) {
-  const char* text = tr(id, canvas.lang());
+  labelFormatted(canvas, rect, id, tr(id, canvas.lang()), role, align, tone);
+}
+
+void labelFormatted(Canvas& canvas, fui::Rect rect, StringId id, const char* text, FontRole role, Align align,
+                    Tone tone) {
   fui::TextStyle style;
   style.font = fontId(canvas.fonts(), role);
   style.color = paint(tone).color;

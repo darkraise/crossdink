@@ -75,6 +75,7 @@ const BoardDef* catalogue(uint16_t* count);
 inline bool hasVietnameseImage(const StateDef& state) { return (state.matrix & (kPopulated | kWorstCase)) != 0; }
 
 const BoardDef& componentsBoard();
+const BoardDef& homeBoard();
 
 // The board the runner's own tests use; in the catalogue only where the build
 // asks for it.

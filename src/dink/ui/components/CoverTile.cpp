@@ -44,4 +44,11 @@ void coverTile(Canvas& canvas, UiFrame& frame, fui::Rect rect, const CoverTilePr
   }
 }
 
+int16_t coverTileHeight(Canvas& canvas, bool withCaption) {
+  const int16_t cover = static_cast<int16_t>(tokens::kCoverTileHeight);
+  if (!withCaption) return cover;
+  return static_cast<int16_t>(cover + tokens::kFocusRingGap + tokens::kFocusRingWidth +
+                              lineHeight(canvas, FontRole::Caption));
+}
+
 }  // namespace dink::ui

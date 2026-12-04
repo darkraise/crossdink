@@ -140,6 +140,8 @@ const char* actionName(Action action) {
       return "AddBooks";
     case Action::Undo:
       return "Undo";
+    case Action::OpenReadingShelf:
+      return "OpenReadingShelf";
   }
   return "?";
 }

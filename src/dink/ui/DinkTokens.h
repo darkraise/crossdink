@@ -37,9 +37,13 @@ inline constexpr int16_t kIconSize = 32;
 inline constexpr size_t kTitleBytes = 481;
 inline constexpr size_t kAuthorBytes = 241;
 inline constexpr size_t kFileNameBytes = 256;
+// Room for a formatted line of chrome, such as a shelf heading with its count.
+inline constexpr size_t kTextBytes = 96;
 
-inline constexpr uint16_t kCoverTileWidth = 144;
-inline constexpr uint16_t kCoverTileHeight = 216;
+// Four tiles fill a shelf with gaps wider than the gap between targets.
+inline constexpr uint16_t kCoverTileWidth = 128;
+inline constexpr uint16_t kCoverTileHeight = 192;
+inline constexpr uint8_t kShelfTiles = 4;
 inline constexpr uint16_t kCoverHeroWidth = 208;
 inline constexpr uint16_t kCoverHeroHeight = 312;
 inline constexpr uint16_t kCoverSleepWidth = 400;
@@ -77,6 +81,8 @@ inline constexpr int16_t kBatteryHeight = 18;
 inline constexpr int16_t kTabBarHeight = 120;
 inline constexpr uint8_t kTabCount = 4;
 inline constexpr int16_t kButtonHeight = 72;
+// A button beside a heading, wide enough for its label in either language.
+inline constexpr int16_t kSideButtonWidth = 152;
 inline constexpr int16_t kProgressHeight = 8;
 inline constexpr uint8_t kTitleLines = 2;
 inline constexpr uint8_t kPlaceholderLines = 4;

@@ -21,6 +21,11 @@ enum class Align : uint8_t { Start, Centre, End };
 // one that does not fit is drawn whole and recorded as truncated.
 void label(Canvas& canvas, fui::Rect rect, StringId id, FontRole role, Align align, Tone tone = Tone::Ink);
 
+// A fixed label whose entry holds a number: `text` is the entry as formatText
+// wrote it. It is held to the same rule as label().
+void labelFormatted(Canvas& canvas, fui::Rect rect, StringId id, const char* text, FontRole role, Align align,
+                    Tone tone = Tone::Ink);
+
 // Data text, such as a book title: wrapped on spaces up to `maxLines`, the
 // last line ending in an ellipsis when the text is longer. Returns the number
 // of lines drawn. A block taller than `rect` starts at its top.

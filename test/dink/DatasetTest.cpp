@@ -227,8 +227,9 @@ TEST(Dataset, ShortCoverFileIsRefused) {
   const std::string path = (folder / "cover-0-tile.g4").generic_string();
   FILE* file = std::fopen(path.c_str(), "wb");
   ASSERT_NE(file, nullptr);
-  // A header for 144x216 with no pixel behind it.
-  const uint8_t header[] = {144, 0, 216, 0};
+  // A header for a tile cover with no pixel behind it.
+  const uint8_t header[] = {static_cast<uint8_t>(dink::tokens::kCoverTileWidth), 0,
+                            static_cast<uint8_t>(dink::tokens::kCoverTileHeight), 0};
   std::fwrite(header, 1, sizeof(header), file);
   std::fclose(file);
 

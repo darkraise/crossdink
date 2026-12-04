@@ -21,4 +21,7 @@ struct BookSummary {
   bool finished = false;
 };
 
+// What a book is called on screen: its title, or its file name without one.
+inline const char* displayTitle(const BookSummary& book) { return book.title[0] != '\0' ? book.title : book.fileName; }
+
 }  // namespace dink

@@ -15,6 +15,7 @@ enum class Action : uint16_t {
   OpenLibrary,
   AddBooks,
   Undo,
+  OpenReadingShelf,
 };
 
 }  // namespace dink

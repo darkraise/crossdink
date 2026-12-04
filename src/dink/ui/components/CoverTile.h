@@ -26,4 +26,7 @@ void coverTile(Canvas& canvas, UiFrame& frame, fui::Rect rect, const CoverTilePr
 // size, a frame the size of `rect` holding the title.
 void coverArt(Canvas& canvas, fui::Rect rect, const GrayImage& cover, const char* title);
 
+// How tall a tile is, with or without the line under its cover.
+int16_t coverTileHeight(Canvas& canvas, bool withCaption);
+
 }  // namespace dink::ui
