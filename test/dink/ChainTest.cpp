@@ -24,7 +24,7 @@ constexpr uint16_t kCaptionPx = 26;
 constexpr uint16_t kHeadingPx = 56;
 constexpr uint16_t kReadingPx = 44;
 // Taken from the first Windows run; the early CI run proves it on ubuntu-latest.
-constexpr uint64_t kSoDoHash = 0x05fa2446ca1a09b8ull;
+constexpr uint64_t kSoDoHash = 0x0b780f95547709e8ull;
 
 std::vector<uint8_t> fontBytes(const char* name) {
   std::ifstream file(std::string(DINK_REPO_ROOT) + "/src/dink/assets/fonts/" + name, std::ios::binary);
@@ -41,11 +41,11 @@ void drawLine(dink::sim::Frames& frames, fui::FontId slot, FtFont& font, fui::Ru
 }
 
 dink::sim::Image renderSoDo() {
-  const std::vector<uint8_t> bytes = fontBytes("BeVietnamPro-Regular.ttf");
+  const std::vector<uint8_t> bytes = fontBytes("Bitter-wght.ttf");
   FtFont caption;
   FtFont heading;
-  EXPECT_TRUE(caption.init(bytes.data(), static_cast<uint32_t>(bytes.size()), kCaptionPx));
-  EXPECT_TRUE(heading.init(bytes.data(), static_cast<uint32_t>(bytes.size()), kHeadingPx));
+  EXPECT_TRUE(caption.init(bytes.data(), static_cast<uint32_t>(bytes.size()), kCaptionPx, dink::tokens::kSansWeight));
+  EXPECT_TRUE(heading.init(bytes.data(), static_cast<uint32_t>(bytes.size()), kHeadingPx, dink::tokens::kSansWeight));
   dink::ui::ThresholdGlyphSource captionSource(caption, kThreshold);
   dink::ui::ThresholdGlyphSource headingSource(heading, kThreshold);
 
@@ -97,9 +97,9 @@ TEST(Chain, SoDoIsSolidInkAndStable) {
 
 TEST(Chain, ThresholdCutsGlyphsAboveTheToolkitScratch) {
   constexpr uint16_t kLargePx = 160;
-  const std::vector<uint8_t> bytes = fontBytes("BeVietnamPro-Regular.ttf");
+  const std::vector<uint8_t> bytes = fontBytes("Bitter-wght.ttf");
   FtFont large;
-  ASSERT_TRUE(large.init(bytes.data(), static_cast<uint32_t>(bytes.size()), kLargePx));
+  ASSERT_TRUE(large.init(bytes.data(), static_cast<uint32_t>(bytes.size()), kLargePx, dink::tokens::kSansWeight));
   dink::ui::ThresholdGlyphSource source(large, kThreshold);
 
   fui::RuntimeGlyphSource::Glyph glyph{};

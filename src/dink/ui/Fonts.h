@@ -89,11 +89,11 @@ struct FontSet {
   FontBytes serif;
   // The design weight of each sans face, for a file that holds every weight;
   // a file of one weight ignores it.
-  uint16_t sansWeight = 400;
-  uint16_t strongWeight = 600;
+  uint16_t sansWeight = tokens::kSansWeight;
+  uint16_t strongWeight = tokens::kStrongWeight;
   // Chrome text keeps the coverage of its edges instead of being cut to
-  // solid ink.
-  bool smooth = false;
+  // solid ink, and rounded corners are drawn at their coverage.
+  bool smooth = tokens::kChromeSmooth;
 };
 
 // The faces behind the font roles and the toolkit slot each role draws from.
@@ -109,6 +109,8 @@ struct FontBindings {
   // the length of a readingText call.
   fui::FontId readingSlot = 0;
   FontBytes serif;
+  // What the set these were bound from asked for.
+  bool smooth = false;
 
   struct Faces;
   std::unique_ptr<Faces> faces;

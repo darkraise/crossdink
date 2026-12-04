@@ -9,7 +9,6 @@
 #include "BoardRunner.h"
 #include "catalogue/Catalogue.h"
 #include "dink/ui/DinkTokens.h"
-#include "dink/ui/Looks.h"
 #include "dink/ui/Record.h"
 #include "support/Boards.h"
 
@@ -104,23 +103,29 @@ const StateDef* probeState(const char* name) {
 }  // namespace
 
 TEST(BoardRules, ChromeIsOneBit) {
+  // A board image is smoothed, so the rule is held on its twin: the same
+  // state drawn with smoothing off, which must be solid and laid out alike.
   size_t swept = 0;
   dink::test::forEachState([&](const BoardDef& board, const StateDef& state) {
     if (isNegative(state)) return;
-    const std::string name = dink::test::nameOf(board, state);
-    const RenderResult light = dink::sim::render(board, state, Theme::Light, Lang::En, state.landscape);
-    const RenderResult night = dink::sim::render(board, state, Theme::Night, Lang::En, state.landscape);
-    ASSERT_FALSE(light.image.levels.empty()) << name;
-    ASSERT_EQ(light.image.levels.size(), night.image.levels.size()) << name;
-    // The look round shows one look with smoothed chrome for the owner to
-    // rule on; until then it is the one exception.
-    const dink::ui::Look* look = dink::boards::stateLook(state);
-    if (look == nullptr || !look->smooth) {
-      EXPECT_EQ(grayChromePixels(light), 0u) << name << " light";
-      EXPECT_EQ(grayChromePixels(night), 0u) << name << " night";
+    for (const Lang lang : {Lang::En, Lang::Vi}) {
+      if (lang == Lang::Vi && !dink::boards::hasVietnameseImage(state)) continue;
+      const std::string name = dink::test::nameOf(board, state) + (lang == Lang::Vi ? " vi" : " en");
+      const RenderResult light = dink::sim::render(board, state, Theme::Light, lang, state.landscape);
+      const RenderResult night = dink::sim::render(board, state, Theme::Night, lang, state.landscape);
+      ASSERT_FALSE(light.image.levels.empty()) << name;
+      ASSERT_EQ(light.image.levels.size(), night.image.levels.size()) << name;
+      EXPECT_EQ(imagePixelsThatDiffer(light, night), 0u) << name;
+
+      const Theme themes[] = {Theme::Light, Theme::Night};
+      const RenderResult* smoothed[] = {&light, &night};
+      for (size_t i = 0; i < 2; ++i) {
+        const RenderResult solid = dink::sim::render(board, state, themes[i], lang, state.landscape, false);
+        EXPECT_EQ(grayChromePixels(solid), 0u) << name << (i == 0 ? " light" : " night");
+        EXPECT_EQ(dink::ui::toJson(solid.record), dink::ui::toJson(smoothed[i]->record)) << name;
+      }
+      ++swept;
     }
-    EXPECT_EQ(imagePixelsThatDiffer(light, night), 0u) << name;
-    ++swept;
   });
   EXPECT_GT(swept, 0u);
 }
@@ -130,7 +135,7 @@ TEST(BoardRules, ProbeHoldsGrayOnlyWhereItIsRecorded) {
   const BoardDef* probe = dink::test::findBoard("probe");
   const StateDef* plain = probeState("default");
   ASSERT_NE(plain, nullptr);
-  const RenderResult shot = dink::sim::render(*probe, *plain, Theme::Light, Lang::En, false);
+  const RenderResult shot = dink::sim::render(*probe, *plain, Theme::Light, Lang::En, false, false);
   ASSERT_EQ(shot.record.imageRects.size(), 1u);
   ASSERT_EQ(shot.record.textRects.size(), 1u);
   size_t gray = 0;

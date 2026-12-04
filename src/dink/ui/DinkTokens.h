@@ -49,17 +49,24 @@ inline constexpr uint16_t kCoverHeroHeight = 312;
 inline constexpr uint16_t kCoverSleepWidth = 400;
 inline constexpr uint16_t kCoverSleepHeight = 600;
 
-// The look.
+// The look the owner picked: rounded and flat, set in Bitter, with smoothed
+// edges.
 enum class Hinting : uint8_t { None, Light, Auto };
 
 inline constexpr int16_t kStroke = 2;
-inline constexpr uint8_t kRadius = 8;
+inline constexpr uint8_t kRadius = 16;
 inline constexpr int16_t kSpace1 = 8;
 inline constexpr int16_t kSpace2 = 16;
 inline constexpr int16_t kSpace3 = 24;
 inline constexpr int16_t kSpace4 = 32;
 inline constexpr int16_t kSpace5 = 48;
-// Glyph coverage at or above this is ink in chrome text.
+// The interface face holds every weight in one file; these are the two drawn.
+inline constexpr uint16_t kSansWeight = 400;
+inline constexpr uint16_t kStrongWeight = 600;
+// Chrome text and rounded corners keep the gray of their edges in the
+// 16-level frame. Off, both are solid ink, as the 1-bit frame always is.
+inline constexpr bool kChromeSmooth = true;
+// Glyph coverage at or above this is ink in chrome text that is not smoothed.
 inline constexpr uint8_t kGlyphThreshold = 128;
 inline constexpr Hinting kChromeHinting = Hinting::Light;
 
@@ -67,6 +74,9 @@ inline constexpr int16_t kHairline = 1;
 // The ring key focus draws around a target: this far from it, this thick.
 inline constexpr int16_t kFocusRingGap = 4;
 inline constexpr int16_t kFocusRingWidth = 4;
+// The ring's corner round a cover: a cover is square, and a rounder ring
+// would run over its corners.
+inline constexpr uint8_t kCoverRingRadius = 2 * kFocusRingGap + kFocusRingWidth;
 // A control that cannot be used is never gray: its box loses its fill and
 // keeps a thin outline, whole or dashed.
 enum class DisabledPattern : uint8_t { Outline, Dashed };
@@ -84,6 +94,8 @@ inline constexpr int16_t kButtonHeight = 72;
 // A button beside a heading, wide enough for its label in either language.
 inline constexpr int16_t kSideButtonWidth = 152;
 inline constexpr int16_t kProgressHeight = 8;
+// The hero card's outline stands this far outside the cover and the text.
+inline constexpr int16_t kHeroCardGap = 8;
 inline constexpr uint8_t kTitleLines = 2;
 inline constexpr uint8_t kPlaceholderLines = 4;
 inline constexpr uint8_t kMessageLines = 2;

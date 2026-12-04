@@ -25,11 +25,9 @@ HomeBook bookAt(const Fixtures& fixtures, uint16_t index, CoverSize size) {
   return HomeBook{&book, fixtures.cover(book.coverIndex, size)};
 }
 
-}  // namespace
-
 // A shelf in ordinary use: the records that have a cover come first, in their
 // own order, and the ones without fill what is left.
-HomeState homePopulated(const Fixtures& fixtures) {
+HomeState populated(const Fixtures& fixtures) {
   uint16_t picked[kPopulatedBooks] = {};
   uint8_t count = 0;
   for (const bool covered : {true, false}) {
@@ -55,7 +53,7 @@ HomeState homePopulated(const Fixtures& fixtures) {
 
 // The longest title with no author and no cover, a shelf of 37, a book named
 // by its file, progress at both ends, and the widest clock and battery text.
-HomeState homeWorstCase(const Fixtures& fixtures) {
+HomeState worstCase(const Fixtures& fixtures) {
   constexpr uint16_t kReading[tokens::kShelfTiles] = {kBookFileNameOnly, kBookFinished, kBookDecomposed,
                                                       kBookMissingGlyph};
   constexpr uint16_t kRecent[tokens::kShelfTiles] = {kBookEnglish, kBookVietnamese, kBookSingleChapter,
@@ -75,14 +73,12 @@ HomeState homeWorstCase(const Fixtures& fixtures) {
   return state;
 }
 
-namespace {
-
 void drawPopulated(ui::Canvas& canvas, ui::UiFrame& frame, const Fixtures& fixtures) {
-  drawHome(canvas, frame, homePopulated(fixtures));
+  drawHome(canvas, frame, populated(fixtures));
 }
 
 void drawWorstCase(ui::Canvas& canvas, ui::UiFrame& frame, const Fixtures& fixtures) {
-  drawHome(canvas, frame, homeWorstCase(fixtures));
+  drawHome(canvas, frame, worstCase(fixtures));
 }
 
 constexpr StateDef kStates[] = {

@@ -31,6 +31,12 @@ C_STANDARD_HEADERS = frozenset(
 )
 CLOCK_HEADERS = frozenset(("chrono", "ctime", "time.h", "sys/time.h"))
 
+# The look round's own files: they go once the owner's pick is in the tokens.
+LOOK_LEFTOVERS = ("src/dink/ui/Looks.h", "test/dink/catalogue/LookBoard.cpp")
+# The bundled faces: one file for the interface, one for reading text.
+FONT_ROOT = "src/dink/assets/fonts"
+FONT_FILES = frozenset(("Bitter-wght.ttf", "Literata-Regular.ttf"))
+
 MAX_RAW_VALUE = 2
 PRIMITIVES = ("fill", "stroke", "line", "triangle", "text", "bitmap", "image", "readingText")
 
@@ -291,6 +297,14 @@ def main():
             for line, rule in check_file(root, path, relative):
                 print(f"source-rules: {rule}: {relative}:{line}")
                 failed = True
+    for relative in LOOK_LEFTOVERS:
+        if (root / relative).is_file():
+            print(f"source-rules: look-leftover: {relative}:1")
+            failed = True
+    fonts = root / FONT_ROOT
+    if fonts.is_dir() and any(path.name not in FONT_FILES for path in fonts.glob("*.ttf")):
+        print(f"source-rules: font-weights: {FONT_ROOT}:1")
+        failed = True
     return 1 if failed else 0
 
 

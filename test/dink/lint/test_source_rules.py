@@ -146,6 +146,19 @@ class Rules(unittest.TestCase):
         )
         self.assert_passes("test/dink/catalogue/X.cpp", "std::string g;\n")
 
+    def test_look_leftovers(self):
+        for relative in ("src/dink/ui/Looks.h", "test/dink/catalogue/LookBoard.cpp"):
+            self.assert_fails(relative, "// the look round\n", "look-leftover")
+        self.assert_passes("src/dink/ui/Looking.h", "// not the look round\n")
+
+        fonts = "src/dink/assets/fonts"
+        for name in ("Bitter-wght.ttf", "Literata-Regular.ttf", "OFL-Bitter.txt", "SOURCES.md"):
+            self.write(f"{fonts}/{name}", "")
+        self.assertEqual(self.lint(), (0, []))
+        self.write(f"{fonts}/BeVietnamPro-Regular.ttf", "")
+        self.write(f"{fonts}/BeVietnamPro-Bold.ttf", "")
+        self.assertEqual(self.lint(), (1, [f"source-rules: font-weights: {fonts}:1"]))
+
     def test_every_finding_is_listed(self):
         self.write("src/dink/screens/A.cpp", "int a = 3;\nfloat b;\n")
         self.write("src/dink/screens/B.cpp", "int c = 9;\n")

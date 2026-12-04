@@ -44,7 +44,9 @@ const dink::sim::LoadedFonts& loadedFonts() {
 struct Scene {
   explicit Scene(Theme theme) {
     frames.setOrientation(fui::Orientation::Portrait);
-    EXPECT_TRUE(dink::ui::bindFonts(frames.target(), loadedFonts().set(), &bindings));
+    dink::ui::FontSet fonts = loadedFonts().set();
+    fonts.smooth = false;
+    EXPECT_TRUE(dink::ui::bindFonts(frames.target(), fonts, &bindings));
     dink::ui::CanvasInit init{};
     init.display = &frames.target();
     init.orientation = fui::Orientation::Portrait;
@@ -292,7 +294,7 @@ TEST(FontLoader, NamesTheMissingFile) {
   dink::sim::LoadedFonts fonts;
   std::string missing;
   EXPECT_FALSE(dink::sim::loadFonts("empty-fonts", &fonts, &missing));
-  const std::string name = "BeVietnamPro-Regular.ttf";
+  const std::string name = "Bitter-wght.ttf";
   ASSERT_GE(missing.size(), name.size());
   EXPECT_EQ(missing.substr(missing.size() - name.size()), name);
 }

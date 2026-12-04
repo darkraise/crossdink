@@ -18,8 +18,6 @@ struct ButtonProps {
   bool enabled = true;
   // A toggle that is on.
   bool checked = false;
-  // What the button stands on.
-  Tone ground = Tone::Paper;
 };
 
 void button(Canvas& canvas, UiFrame& frame, fui::Rect rect, const ButtonProps& props);

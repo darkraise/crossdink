@@ -7,6 +7,7 @@
 #include "catalogue/Catalogue.h"
 #include "dink/ui/Actions.h"
 #include "dink/ui/Canvas.h"
+#include "dink/ui/DinkTokens.h"
 #include "dink/ui/Record.h"
 
 namespace dink::sim {
@@ -35,8 +36,10 @@ bool loadRenderFonts(std::string* missingPath);
 // Draws one state as the device would show it. The state's input script is
 // replayed one frame per step, and the frame after it is the one returned.
 // The same arguments give the same pixels: nothing here reads a clock.
+// With `smooth` off, chrome is drawn in solid ink: the frame the board rules
+// hold to pure black and white.
 RenderResult render(const boards::BoardDef& board, const boards::StateDef& state, ui::Theme theme, ui::Lang lang,
-                    bool landscape);
+                    bool landscape, bool smooth = tokens::kChromeSmooth);
 
 const char* actionName(Action action);
 

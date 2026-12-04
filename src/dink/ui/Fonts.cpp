@@ -163,6 +163,7 @@ bool bindFonts(fui::DisplayTarget& display, const FontSet& fonts, FontBindings* 
   }
   out->readingSlot = static_cast<fui::FontId>(kChromeRoleCount - 1);
   out->serif = fonts.serif;
+  out->smooth = fonts.smooth;
   out->faces = std::move(faces);
   return true;
 }

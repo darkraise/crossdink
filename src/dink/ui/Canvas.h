@@ -9,8 +9,6 @@
 
 namespace dink::ui {
 
-struct Look;
-
 enum class Theme : uint8_t { Light, Night };
 enum class Lang : uint8_t { En, Vi };
 
@@ -50,8 +48,6 @@ struct CanvasInit {
   // The 4-bpp frame in the panel's native layout; null where the toolkit is
   // built without its 16-level path.
   uint8_t* gray4;
-  // The look round's token set; null for the look the tokens hold.
-  const Look* look;
 };
 
 // What a view draws on: the toolkit's draw target in the theme in force, plus
@@ -74,7 +70,6 @@ class Canvas {
   Lang lang() const { return lang_; }
   Record* record() { return record_; }
   const FontBindings& fonts() const { return *fonts_; }
-  const Look& look() const { return *look_; }
 
  private:
   fui::DisplayTarget& display_;
@@ -86,7 +81,6 @@ class Canvas {
   Record* record_;
   const FontBindings* fonts_;
   uint8_t* gray4_;
-  const Look* look_;
 };
 
 }  // namespace dink::ui

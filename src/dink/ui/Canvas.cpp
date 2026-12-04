@@ -4,7 +4,6 @@
 #include <string>
 
 #include "GrayFrame.h"
-#include "Looks.h"
 
 namespace dink::ui {
 
@@ -32,15 +31,14 @@ uint8_t levelAt(const GrayImage& image, uint16_t x, uint16_t y) {
 
 Canvas::Canvas(const CanvasInit& init)
     : display_(*init.display),
-      smooth_(*init.display, init.orientation, init.gray4, init.look != nullptr && init.look->smooth),
+      smooth_(*init.display, init.orientation, init.gray4, init.fonts != nullptr && init.fonts->smooth),
       inverted_(smooth_),
       orientation_(init.orientation),
       theme_(init.theme),
       lang_(init.lang),
       record_(init.record),
       fonts_(init.fonts),
-      gray4_(init.gray4),
-      look_(init.look != nullptr ? init.look : &kBaseLook) {
+      gray4_(init.gray4) {
   display_.setOrientation(orientation_);
   const fui::Rect screen{0, 0, display_.logicalWidth(), display_.logicalHeight()};
   target().fill(screen, fui::Paint::solid(fui::Color::White));

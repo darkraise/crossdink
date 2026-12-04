@@ -6,10 +6,6 @@
 #include "dink/ui/Canvas.h"
 #include "dink/ui/Toolkit.h"
 
-namespace dink {
-struct HomeState;
-}
-
 namespace dink::boards {
 
 // The device key a Key step presses, named by the input field it sets.
@@ -80,13 +76,6 @@ inline bool hasVietnameseImage(const StateDef& state) { return (state.matrix & (
 
 const BoardDef& componentsBoard();
 const BoardDef& homeBoard();
-
-// The look round: Home in three looks, and the look a state is drawn in, null
-// for a state of any other board.
-const BoardDef& lookBoard();
-HomeState homePopulated(const Fixtures& fixtures);
-HomeState homeWorstCase(const Fixtures& fixtures);
-const ui::Look* stateLook(const StateDef& state);
 
 // The board the runner's own tests use; in the catalogue only where the build
 // asks for it.

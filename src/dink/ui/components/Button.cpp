@@ -1,8 +1,5 @@
 #include "Button.h"
 
-#include "dink/ui/Layout.h"
-#include "dink/ui/Looks.h"
-
 namespace dink::ui {
 
 void buttonFace(Canvas& canvas, UiFrame& frame, fui::Rect rect, const ButtonProps& props, fui::State state) {
@@ -11,25 +8,16 @@ void buttonFace(Canvas& canvas, UiFrame& frame, fui::Rect rect, const ButtonProp
     label(canvas, rect, props.label, FontRole::Body, Align::Centre);
     return;
   }
+  // A press shows the button in the other look.
   const bool on = props.variant == ButtonVariant::Primary || (props.variant == ButtonVariant::Toggle && props.checked);
-  const BoxLook rest = on ? canvas.look().primaryButton : canvas.look().secondaryButton;
-  const BoxLook look = fui::hasState(state, fui::StateActive) ? pressed(rest) : rest;
+  const BoxLook look = on != fui::hasState(state, fui::StateActive) ? BoxLook::Filled : BoxLook::Outline;
 
   // The toolkit paints the box; it is given no action, so it declares nothing.
   fui::ButtonProps box;
-  box.styles = boxStyles(canvas, look, props.ground);
+  box.styles = boxStyles(look);
   fui::button(frame, rect, box);
-  const Tone tone = toneOn(look, props.ground);
-  label(canvas, rect, props.label, FontRole::BodyStrong, Align::Centre, tone);
-  // A button with no box is told from plain text by the line under its label.
-  if (look == BoxLook::Bare) {
-    const int16_t width = textWidth(canvas, tr(props.label, canvas.lang()), FontRole::BodyStrong);
-    const int16_t line = lineHeight(canvas, FontRole::BodyStrong);
-    canvas.target().fill(fui::Rect{static_cast<int16_t>(rect.x + (rect.width - width) / 2),
-                                   static_cast<int16_t>(rect.y + (rect.height + line) / 2), width, tokens::kHairline},
-                         paint(tone));
-  }
-  if (fui::hasState(state, fui::StateFocused)) focusRing(canvas, rect, other(props.ground));
+  label(canvas, rect, props.label, FontRole::BodyStrong, Align::Centre, toneOn(look));
+  if (fui::hasState(state, fui::StateFocused)) focusRing(canvas, rect);
 }
 
 void button(Canvas& canvas, UiFrame& frame, fui::Rect rect, const ButtonProps& props) {

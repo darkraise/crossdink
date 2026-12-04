@@ -22,14 +22,9 @@ struct CoverTileProps {
 // is the target.
 void coverTile(Canvas& canvas, UiFrame& frame, fui::Rect rect, const CoverTileProps& props);
 
-// A cover at its own size from the corner of `rect`, cut to `rect` when it is
-// larger, or, for a cover of no size, a frame the size of `rect` holding the
-// title. `ground` is what the cover stands on.
-void coverArt(Canvas& canvas, fui::Rect rect, const GrayImage& cover, const char* title, Tone ground = Tone::Paper);
-
-// The look's outline round a cover, or round a card: returns the rectangle
-// its outer edge fills, which is `around` when the look has no outline.
-fui::Rect coverFrame(Canvas& canvas, fui::Rect around);
+// A cover at its own size from the corner of `rect`, or, for a cover of no
+// size, a frame the size of `rect` holding the title.
+void coverArt(Canvas& canvas, fui::Rect rect, const GrayImage& cover, const char* title);
 
 // How tall a tile is, with or without the line under its cover.
 int16_t coverTileHeight(Canvas& canvas, bool withCaption);

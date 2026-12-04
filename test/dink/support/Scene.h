@@ -29,7 +29,10 @@ inline const sim::LoadedFonts& bundledFonts() {
 struct Scene {
   explicit Scene(ui::Theme theme = ui::Theme::Light, ui::Lang lang = ui::Lang::En) {
     frames.setOrientation(fui::Orientation::Portrait);
-    EXPECT_TRUE(ui::bindFonts(frames.target(), bundledFonts().set(), &bindings));
+    // Solid chrome: the pipeline the black and white rule is stated on.
+    ui::FontSet fonts = bundledFonts().set();
+    fonts.smooth = false;
+    EXPECT_TRUE(ui::bindFonts(frames.target(), fonts, &bindings));
     ui::CanvasInit init{};
     init.display = &frames.target();
     init.orientation = fui::Orientation::Portrait;

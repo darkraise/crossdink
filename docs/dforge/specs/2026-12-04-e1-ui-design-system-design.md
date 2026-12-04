@@ -31,7 +31,8 @@
   board before its screen is built.
 - **Decided without asking (my choices, open to change at the spec review):**
   - Chrome text is drawn at run time from the bundled TTF files by the SDK's font engine,
-    cut to pure black and white. No pre-baked glyph tables.
+    with its edges smoothed in the 16-level frame and cut to solid ink in the 1-bit frame
+    (owner, 2026-12-04; 3.3). No pre-baked glyph tables.
   - Covers and images are drawn in 16 grays by a small Crossdink drawing layer beside the
     toolkit, because the toolkit has no 16-level image format. The SDK fork is not changed.
   - Approved board images are committed to the repository, in plain git, as the binding
@@ -242,16 +243,23 @@ and from then on the device runs the same source the boards were rendered with.
 
 - **Light and Night.** Night wraps the canvas in the toolkit's inverting target, so chrome
   and reading text invert together. Images are not inverted: a cover in Night is the same
-  cover on a black page. Chrome is 1-bit in both themes: outside image and reading-text
-  rectangles the 16-level frame holds only level 0 and level 15.
+  cover on a black page. Chrome is black and white in both themes, with smoothed edges
+  (owner, 2026-12-04): outside image and reading-text rectangles the 16-level frame holds
+  level 0 and level 15, except the gray that smoothing leaves on the edges of chrome text
+  and rounded corners; rendered with smoothing off it holds only level 0 and level 15
+  there (A7).
 - **Font roles.** Four chrome roles at the sizes of product spec 8.2 (caption 26 px, body
-  34 px, title 44 px, heading 56 px) in Be Vietnam Pro, and the reading role in Literata.
-  The weights are fixed by the look round. E1 commits only the font files its boards use,
-  at most two weights of the sans. The toolkit's target has eight font slots; four chrome
-  roles in two weights can fill them all, so the reading role is assigned to a slot per
-  render.
-- **Glyphs.** Chrome glyphs come from the FreeType backend and are cut to solid ink at a
-  coverage threshold, so chrome stays 1-bit. The cut is made in Crossdink's glyph source
+  34 px, title 44 px, heading 56 px) in Bitter, and the reading role in Literata. Bitter
+  is bundled as one variable file, `Bitter-wght.ttf`, drawn at weight 400 for the regular
+  roles and 600 for the strong roles (owner, 2026-12-04). E1 commits only the font files
+  its boards use. The toolkit's target has eight font slots; four chrome roles in two
+  weights can fill them all, so the reading role is assigned to a slot per render.
+- **Glyphs.** Chrome glyphs come from the FreeType backend. The token `kChromeSmooth`,
+  which the owner set on (2026-12-04), switches chrome smoothing: on, chrome glyphs keep
+  their coverage and rounded corners are drawn at their coverage in the 16-level frame,
+  and both are cut at half to solid ink in the 1-bit frame the device shows first; off,
+  chrome glyphs are cut to solid ink at a coverage threshold and corners are solid. The
+  cut is made in Crossdink's glyph source
   for a glyph of any size: the toolkit's own bridge thresholds only glyphs that fit a
   64×64 buffer, which a 56 px heading glyph with stacked diacritics can exceed. FreeType's
   monochrome rasteriser is not used. Reading text keeps its coverage and is drawn in 16
@@ -274,7 +282,8 @@ and from then on the device runs the same source the boards were rendered with.
 Fixed by the product spec and not varied by the look round: minimum touch target 104×104
 px, minimum gap between targets 16 px, the four chrome text sizes, screen margin 32 px,
 reader text 28 to 72 px in 2 px steps with 44 px as default, reader margins 24 to 96 px,
-edge dead band 24 px, and pure black and white chrome.
+edge dead band 24 px, and black and white chrome colours (chrome text and rounded corners
+keep the gray of their edges when smoothed, 3.3).
 
 Fixed by the look round: stroke widths, corner radii, the spacing scale, type weights, the
 tab bar and selection treatment, the focus ring style, and the disabled treatment, which
@@ -725,9 +734,9 @@ below; every other item belongs to the epic the product spec's section 10 names.
 ### UI
 
 - **UI-1** — Design tokens: `src/dink/ui/DinkTokens.h` defines the sizes of product spec
-  8.2, the black and white chrome colours for Light and Night, the font roles for the two
-  bundled families, and the focus ring style. No view or component holds a raw size or
-  colour (3.4).
+  8.2, the black and white chrome colours for Light and Night, the chrome smoothing
+  switch, the font roles for the two bundled families, and the focus ring style. No view
+  or component holds a raw size or colour (3.4).
 - **UI-2** — Component set: the seventeen components and four basics of 3.5, each
   rendered on the Components board, a component in every control state 3.5 lists for it.
   Every screen is built only from them. Board: `docs/dink/boards/components/`.
@@ -774,7 +783,7 @@ A3. [test, neg, high] The simulator exits non-zero, lists the valid names and wr
 A4. [test, high] Rendering is deterministic: two renders of the same state, theme, language, orientation and input script are pixel-identical, and the images rendered on `ubuntu-latest` are pixel-identical to those rendered on Windows.
 A5. [test, high] UI-1: `DinkTokens.h` holds the values of product spec 8.2: touch target 104 px, target gap 16 px, text sizes 26, 34, 44 and 56 px, screen margin 32 px, reader text 28 to 72 px in steps of 2 with 44 as default, reader margins 24 to 96 px, edge dead band 24 px.
 A6. [test, neg, high] UI-1: the raw-value lint fails for a view or component file that holds an integer literal above 2 or names a toolkit colour, and passes on the finished tree.
-A7. [test, high] UI-1: in every board image, in Light and in Night, each pixel outside the recorded image and reading-text rectangles is level 0 or level 15; a recorded image rectangle holds the same levels in Light and in Night.
+A7. [test, high] UI-1: every board state rendered with chrome smoothing off holds, in Light and in Night, level 0 or level 15 at each pixel outside the recorded image and reading-text rectangles, and its record equals that of the board image; in the board image a recorded image rectangle holds the same levels in Light and in Night; and Home's board image, rendered with smoothing on as every board is (owner, 2026-12-04), holds at least one chrome pixel from level 1 to level 14.
 A8. [test, neg, high] No file under `src/dink/ui/` or `src/dink/screens/` includes an Arduino, ESP-IDF, hardware-layer or upstream `src/` header, defines a global object with dynamic initialisation, declares a `float` or `double`, or defines `FREEINK_UI_GRAY16`. No file under `tools/dink/simulator/` or `test/dink/` that takes part in rendering declares a `float` or `double` either.
 A9. [test, high] UI-2: the Components board holds an image, in Light and Night, of each of the seventeen components in each control state 3.5's table lists for it.
 A10. [test, neg, high] UI-2: no file under `src/dink/screens/` calls a drawing primitive of the canvas or the toolkit; views call components, layout helpers and the four basics of 3.5 only.
@@ -800,7 +809,7 @@ A29. [test, high] UI-12: the states the state matrix names as populated or worst
 A30. [test, confirmed] UI-2: the on-screen keyboard is QWERTY with ten keys per row across the full 684 px width of the screen, each key's hit area at least 64 px wide and 104 px tall with no gap between keys, and it has no diacritic keys.
 A31. [test, high] OP-1: in a scratch copy, after a token change and `bash tools/dink/boards --update` for the affected boards, `--check` exits 0, those boards' rows read `pending` with the earlier approval's date, words and commit kept, and `--approved` exits non-zero naming them.
 A32. [test, high] The `FREEINK_FONT_*` definitions the simulator and `test/dink` compile the font engine with equal those `pio project config` reports for `metalio_eink4_plus`, and the host build fails when they differ.
-A33. [test, high] `src/dink/assets/fonts/` holds only font files a font role names, at most two weights of Be Vietnam Pro, and each family's Open Font License text.
+A33. [test, high] `src/dink/assets/fonts/` holds only font files a font role names, `Bitter-wght.ttf` and `Literata-Regular.ttf`, and each family's Open Font License text.
 
 ## Riskiest assumption
 
@@ -832,11 +841,12 @@ Still unverified, and not able to sink the design:
   verifies it on both platforms before any board is approved. If it fails all the same,
   the comparison of committed images runs on Windows only and Linux runs every other test;
   that rewrites A4 and A25 and needs the owner's yes.
-- How legible thresholded Be Vietnam Pro is at 26 px. The look round shows it.
+- How legible Bitter is at 26 px with smoothed edges. The look round showed it, and the
+  owner approved it on 2026-12-04.
 - The design's own parts joined end to end: a bundled face through `FtFont` built with the
   firmware's option set, the cut to solid ink, and `DisplayTarget` with the 16-level
   frame. The evidence above shows each part alone. The plan's first task renders "Số Đỏ"
-  in Be Vietnam Pro at 26 px and at 56 px this way and writes the PNG before anything
+  in the interface face at 26 px and at 56 px this way and writes the PNG before anything
   else is built.
 
 ## Critic findings
