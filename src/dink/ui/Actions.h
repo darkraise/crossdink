@@ -16,6 +16,20 @@ enum class Action : uint16_t {
   AddBooks,
   Undo,
   OpenReadingShelf,
+  PagePrev,
+  PageNext,
+  // The value is the segment's place.
+  SetFilter,
+  // The value is the key's character, or one of the two key tokens.
+  Key,
+  SubmitSearch,
+  Cancel,
+  Confirm,
+  // A slider or the scrubber: the event carries the position in permille.
+  Scrub,
+  StepDown,
+  StepUp,
+  ChangeSetting,
 };
 
 }  // namespace dink

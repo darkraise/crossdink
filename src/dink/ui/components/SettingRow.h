@@ -1,0 +1,32 @@
+#pragma once
+
+#include <cstdint>
+
+#include "dink/ui/Basics.h"
+
+namespace dink::ui {
+
+enum class SettingKind : uint8_t { Value, Toggle, Stepper };
+
+// One setting in a list: its name, and its value in the way its kind shows it.
+struct SettingRowProps {
+  StringId label = StringId::Count;
+  SettingKind kind = SettingKind::Value;
+  // The current value, formatted by the view. A toggle shows none; a value
+  // too long for the row is cut, never the label.
+  const char* valueText = nullptr;
+  // What a tap on a value or toggle row raises. A stepper raises
+  // Action::StepDown and Action::StepUp from its two buttons instead.
+  Action action = Action::ChangeSetting;
+  int16_t value = 0;
+  uint8_t layer = 0;
+  // A toggle that is on.
+  bool checked = false;
+  // A stepper at an end of its range: that button cannot be used.
+  bool atMin = false;
+  bool atMax = false;
+};
+
+void settingRow(Canvas& canvas, UiFrame& frame, fui::Rect rect, const SettingRowProps& props);
+
+}  // namespace dink::ui

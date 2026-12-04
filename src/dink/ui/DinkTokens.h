@@ -105,4 +105,33 @@ inline constexpr uint8_t kMessageLines = 2;
 inline constexpr int16_t kToastHeight = 136;
 inline constexpr int16_t kEmptyStateHeight = 320;
 
+// A list row is drawn as tall as a touch target and the gap to the next one,
+// so rows touch while their hit areas keep the gap.
+inline constexpr int16_t kRowHeight = kTouchTarget + kTargetGap;
+inline constexpr int16_t kHeaderHeight = kTouchTarget;
+// The box of a button that shows an icon.
+inline constexpr int16_t kIconButton = kButtonHeight;
+inline constexpr uint8_t kFilterSegments = 4;
+inline constexpr int16_t kToggleWidth = 72;
+inline constexpr int16_t kToggleHeight = 40;
+inline constexpr int16_t kToggleKnobInset = 6;
+// Room for a stepper's value between its two buttons.
+inline constexpr int16_t kStepperValueWidth = 112;
+inline constexpr int16_t kSliderKnobWidth = 24;
+inline constexpr int16_t kSliderKnobHeight = 48;
+inline constexpr int16_t kSheetGrabberWidth = 72;
+inline constexpr int16_t kSheetGrabberHeight = 6;
+inline constexpr int16_t kDialogHeight = 320;
+inline constexpr uint8_t kDialogLines = 4;
+// What stands over a screen is on a layer of its own: a toast or a sheet,
+// and above them a dialog.
+inline constexpr uint8_t kOverlayLayer = 1;
+inline constexpr uint8_t kDialogLayer = 2;
+inline constexpr int16_t kFieldHeight = kButtonHeight;
+inline constexpr int16_t kKeyHeight = kTouchTarget;
+inline constexpr uint8_t kKeyboardRows = 4;
+// What the two keys without a character raise.
+inline constexpr int16_t kKeyBackspace = 8;
+inline constexpr int16_t kKeySpace = 32;
+
 }  // namespace dink::tokens

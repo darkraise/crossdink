@@ -146,6 +146,28 @@ const char* actionName(Action action) {
       return "Undo";
     case Action::OpenReadingShelf:
       return "OpenReadingShelf";
+    case Action::PagePrev:
+      return "PagePrev";
+    case Action::PageNext:
+      return "PageNext";
+    case Action::SetFilter:
+      return "SetFilter";
+    case Action::Key:
+      return "Key";
+    case Action::SubmitSearch:
+      return "SubmitSearch";
+    case Action::Cancel:
+      return "Cancel";
+    case Action::Confirm:
+      return "Confirm";
+    case Action::Scrub:
+      return "Scrub";
+    case Action::StepDown:
+      return "StepDown";
+    case Action::StepUp:
+      return "StepUp";
+    case Action::ChangeSetting:
+      return "ChangeSetting";
   }
   return "?";
 }

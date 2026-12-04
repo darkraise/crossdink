@@ -101,9 +101,9 @@ void recordLabel(Canvas& canvas, fui::Rect rect, int16_t stringId, const char* t
   record->labels.push_back(entry);
 }
 
-fui::Rect declare(Canvas& canvas, UiFrame& frame, fui::Rect hit, Action action, int16_t value, uint8_t layer,
-                  bool key) {
-  frame.hit(hit, static_cast<fui::ActionId>(action), value);
+fui::Rect declare(Canvas& canvas, UiFrame& frame, fui::Rect hit, Action action, int16_t value, uint8_t layer, bool key,
+                  uint16_t inputMask = fui::InputDefault) {
+  frame.hit(hit, static_cast<fui::ActionId>(action), value, inputMask);
   if (Record* record = canvas.record()) {
     RecordedTarget entry;
     entry.hit = hit;
@@ -190,6 +190,10 @@ fui::Rect target(Canvas& canvas, UiFrame& frame, fui::Rect drawn, Action action,
 fui::Rect targetWithHit(Canvas& canvas, UiFrame& frame, fui::Rect, fui::Rect hit, Action action, int16_t value,
                         uint8_t layer) {
   return declare(canvas, frame, hit, action, value, layer, false);
+}
+
+fui::Rect dragTarget(Canvas& canvas, UiFrame& frame, fui::Rect hit, Action action, int16_t value, uint8_t layer) {
+  return declare(canvas, frame, hit, action, value, layer, false, fui::InputDefault | fui::InputDrag);
 }
 
 fui::Rect keyTarget(Canvas& canvas, UiFrame& frame, fui::Rect rect, Action action, int16_t value, uint8_t layer) {

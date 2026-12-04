@@ -34,6 +34,21 @@ constexpr Entry kStrings[] = {
     {"%1 min left in chapter", "Còn %1 phút trong chương"},
     {"Indexing %1 of %2", "Đang lập chỉ mục %1 trên %2"},
     {"Couldn't open %1. The file is missing.", "Không mở được %1. Không tìm thấy tệp."},
+    {"Reading", "Đang đọc"},
+    {"Unread", "Chưa đọc"},
+    {"Finished", "Đọc xong"},
+    {"Page %1 of %2", "Trang %1 / %2"},
+    {"Cancel", "Hủy"},
+    {"Opening...", "Đang mở..."},
+    {"Sort", "Sắp xếp"},
+    {"Text size", "Cỡ chữ"},
+    {"Brightness", "Độ sáng"},
+    {"Font", "Phông chữ"},
+    {"Left-handed layout", "Bố cục tay trái"},
+    {"Delete book", "Xóa sách"},
+    {"Keep book", "Giữ sách"},
+    {"Delete %1? The file is removed from the card.", "Xóa %1? Tệp sẽ bị xóa khỏi thẻ nhớ."},
+    {"Search library", "Tìm trong thư viện"},
 };
 
 static_assert(sizeof(kStrings) / sizeof(kStrings[0]) == static_cast<size_t>(StringId::Count), "one entry per StringId");

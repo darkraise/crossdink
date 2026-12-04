@@ -16,6 +16,10 @@ enum class IconId : uint8_t {
   ChevronRight,
   Charging,
   Alert,
+  Plus,
+  Minus,
+  Backspace,
+  Space,
   Count
 };
 
@@ -137,6 +141,33 @@ constexpr IconMask alert() {
   return mask;
 }
 
+constexpr IconMask plus(bool upright) {
+  IconMask mask{};
+  box(mask, 6, 14, 25, 17);
+  if (upright) box(mask, 14, 6, 17, 25);
+  return mask;
+}
+
+constexpr IconMask backspace() {
+  IconMask mask{};
+  box(mask, 11, 7, 28, 8);
+  box(mask, 11, 23, 28, 24);
+  box(mask, 27, 7, 28, 24);
+  stroke(mask, 11, 7, 3, 15, 2);
+  stroke(mask, 3, 15, 11, 23, 2);
+  stroke(mask, 14, 11, 22, 19, 2);
+  stroke(mask, 22, 11, 14, 19, 2);
+  return mask;
+}
+
+constexpr IconMask space() {
+  IconMask mask{};
+  box(mask, 5, 20, 26, 22);
+  box(mask, 5, 14, 7, 22);
+  box(mask, 24, 14, 26, 22);
+  return mask;
+}
+
 inline constexpr IconMask kBattery = battery();
 inline constexpr IconMask kBookmark = bookmark();
 inline constexpr IconMask kNewMark = newMark();
@@ -146,6 +177,10 @@ inline constexpr IconMask kChevronLeft = chevron(true);
 inline constexpr IconMask kChevronRight = chevron(false);
 inline constexpr IconMask kCharging = charging();
 inline constexpr IconMask kAlert = alert();
+inline constexpr IconMask kPlus = plus(true);
+inline constexpr IconMask kMinus = plus(false);
+inline constexpr IconMask kBackspace = backspace();
+inline constexpr IconMask kSpace = space();
 
 }  // namespace icons
 
@@ -167,6 +202,14 @@ constexpr const IconMask& iconMask(IconId id) {
       return icons::kCharging;
     case IconId::Alert:
       return icons::kAlert;
+    case IconId::Plus:
+      return icons::kPlus;
+    case IconId::Minus:
+      return icons::kMinus;
+    case IconId::Backspace:
+      return icons::kBackspace;
+    case IconId::Space:
+      return icons::kSpace;
     case IconId::ChevronRight:
     case IconId::Count:
       break;

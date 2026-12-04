@@ -31,6 +31,23 @@ enum class StringId : int16_t {
   IndexingProgress,
   // "%1" is a book's title.
   CouldntOpenMissing,
+  Reading,
+  Unread,
+  Finished,
+  // "%1" is the page shown and "%2" the number of pages.
+  PageOf,
+  Cancel,
+  Opening,
+  Sort,
+  TextSize,
+  Brightness,
+  Font,
+  LeftHandedLayout,
+  DeleteBook,
+  KeepBook,
+  // "%1" is a book's title.
+  DeleteBookQuestion,
+  SearchLibrary,
   Count
 };
 

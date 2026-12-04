@@ -44,6 +44,10 @@ fui::Rect target(Canvas& canvas, UiFrame& frame, fui::Rect drawn, Action action,
 fui::Rect targetWithHit(Canvas& canvas, UiFrame& frame, fui::Rect drawn, fui::Rect hit, Action action, int16_t value,
                         uint8_t layer);
 
+// A slider's track: a finger held on `hit` raises the action on every frame,
+// the event carrying how far along the rectangle it is.
+fui::Rect dragTarget(Canvas& canvas, UiFrame& frame, fui::Rect hit, Action action, int16_t value, uint8_t layer);
+
 // A keyboard key: its hit area is its rectangle, with no minimum applied.
 fui::Rect keyTarget(Canvas& canvas, UiFrame& frame, fui::Rect rect, Action action, int16_t value, uint8_t layer);
 

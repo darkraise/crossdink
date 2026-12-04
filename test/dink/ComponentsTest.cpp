@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -9,9 +10,13 @@
 #include "dataset/Dataset.h"
 #include "dink/ui/Actions.h"
 #include "dink/ui/DinkTokens.h"
+#include "dink/ui/components/BookRow.h"
 #include "dink/ui/components/Button.h"
+#include "dink/ui/components/ConfirmDialog.h"
 #include "dink/ui/components/CoverTile.h"
 #include "dink/ui/components/HeroBookCard.h"
+#include "dink/ui/components/Pager.h"
+#include "dink/ui/components/SliderRow.h"
 #include "dink/ui/components/StatusStrip.h"
 #include "support/Boards.h"
 #include "support/Scene.h"
@@ -109,6 +114,44 @@ TEST(Components, BoardListsTheStatesOfSpecTable) {
       "toast-default",
       "toast-action-focus",
       "toast-action-pressed",
+      "book-row-default",
+      "book-row-focus",
+      "book-row-pressed",
+      "segmented-filter-default",
+      "segmented-filter-selected",
+      "segmented-filter-focus",
+      "segmented-filter-pressed",
+      "pager-default",
+      "pager-focus",
+      "pager-pressed",
+      "pager-disabled-first",
+      "pager-disabled-last",
+      "sheet-default",
+      "slider-row-default",
+      "slider-row-focus",
+      "slider-row-pressed-mid-drag",
+      "slider-row-disabled",
+      "setting-row-default",
+      "setting-row-focus",
+      "setting-row-pressed",
+      "setting-row-checked",
+      "setting-row-disabled-at-limit",
+      "inline-progress-default",
+      "inline-progress-cancel-focus",
+      "inline-progress-cancel-pressed",
+      "header-bar-default",
+      "header-bar-back-focus",
+      "header-bar-back-pressed",
+      "header-bar-action-focus",
+      "header-bar-action-pressed",
+      "confirm-dialog-default",
+      "confirm-dialog-focus",
+      "confirm-dialog-pressed",
+      "search-keyboard-default",
+      "search-keyboard-key-focus",
+      "search-keyboard-key-pressed",
+      "search-keyboard-field-with-text",
+      "basics",
   };
   for (const std::string& name : expected) {
     EXPECT_NE(dink::test::findState(*board, name.c_str()), nullptr) << name;
@@ -239,4 +282,199 @@ TEST(Components, StatusStripVariantsDropTheBattery) {
   // The indexing line is ruled off from the list above it.
   EXPECT_EQ(indexing.ink(fui::Rect{rect.x, rect.y, rect.width, tokens::kHairline}), static_cast<size_t>(rect.width));
   EXPECT_TRUE(indexing.record.targets.empty());
+}
+
+TEST(Components, SetIsSeventeen) {
+  const dink::boards::BoardDef* board = dink::test::findBoard("components");
+  ASSERT_NE(board, nullptr);
+  const std::vector<std::string> slugs = {
+      "status-strip", "tab-bar", "hero-card",  "cover-tile",     "book-row",        "segmented-filter",
+      "pager",        "sheet",   "slider-row", "setting-row",    "toast",           "inline-progress",
+      "empty-state",  "button",  "header-bar", "confirm-dialog", "search-keyboard",
+  };
+  std::set<std::string> seen;
+  bool basics = false;
+  for (uint16_t s = 0; s < board->stateCount; ++s) {
+    const std::string name = board->states[s].name;
+    if (name == "basics") {
+      basics = true;
+      continue;
+    }
+    bool known = false;
+    for (const std::string& slug : slugs) {
+      if (name.compare(0, slug.size() + 1, slug + "-") != 0) continue;
+      known = true;
+      seen.insert(slug);
+    }
+    EXPECT_TRUE(known) << name;
+  }
+  EXPECT_EQ(seen.size(), 17u);
+  EXPECT_TRUE(basics);
+}
+
+namespace {
+
+std::vector<int16_t> codes(const std::string& keys) {
+  std::vector<int16_t> out;
+  for (const char key : keys) out.push_back(key);
+  return out;
+}
+
+const dink::boards::StateDef* componentState(const char* name) {
+  const dink::boards::BoardDef* board = dink::test::findBoard("components");
+  return board == nullptr ? nullptr : dink::test::findState(*board, name);
+}
+
+}  // namespace
+
+TEST(Components, KeyboardKeysMeetTheException) {
+  const dink::boards::StateDef* state = componentState("search-keyboard-default");
+  ASSERT_NE(state, nullptr);
+  Scene scene;
+  state->draw(*scene.canvas, *scene.frame, dink::boards::fixtures());
+
+  std::vector<dink::ui::RecordedTarget> keys;
+  for (const dink::ui::RecordedTarget& target : scene.record.targets) {
+    if (target.key) keys.push_back(target);
+  }
+  constexpr size_t kColumns = 10;
+  constexpr size_t kRows = 4;
+  constexpr int16_t kScreenWidth = 684;
+  ASSERT_EQ(keys.size(), kRows * kColumns);
+
+  std::vector<std::vector<int16_t>> rows = {codes("1234567890"), codes("qwertyuiop"), codes("asdfghjkl"),
+                                            codes("zxcvbnm")};
+  rows[2].push_back(8);
+  rows[3].push_back(32);
+  rows[3].push_back('-');
+  for (size_t row = 0; row < kRows; ++row) {
+    for (size_t column = 0; column < kColumns; ++column) {
+      const dink::ui::RecordedTarget& key = keys[row * kColumns + column];
+      const bool end = column == 0 || column + 1 == kColumns;
+      EXPECT_EQ(key.hit.height, 104) << row << "," << column;
+      EXPECT_EQ(key.hit.width, end ? 70 : 68) << row << "," << column;
+      EXPECT_EQ(key.hit.x, column == 0 ? 0 : keys[row * kColumns + column - 1].hit.right()) << row << "," << column;
+      EXPECT_EQ(key.hit.y, row == 0 ? keys[0].hit.y : keys[(row - 1) * kColumns].hit.bottom()) << row << "," << column;
+      if (column + 1 == kColumns) {
+        EXPECT_EQ(key.hit.right(), kScreenWidth);
+      }
+      if (row + 1 == kRows && column + 1 == kColumns) {
+        EXPECT_EQ(key.action, static_cast<uint16_t>(Action::SubmitSearch));
+      } else {
+        EXPECT_EQ(key.action, static_cast<uint16_t>(Action::Key)) << row << "," << column;
+        EXPECT_EQ(key.value, rows[row][column]) << row << "," << column;
+      }
+    }
+  }
+
+  for (const dink::ui::RecordedLabel& label : scene.record.labels) {
+    if (label.rect.y < keys[0].hit.y) continue;
+    for (const unsigned char byte : label.text) EXPECT_LT(byte, 0x80) << label.text;
+  }
+
+  // A tap on a key raises it.
+  const dink::ui::RecordedTarget& q = keys[kColumns];
+  Scene tapped;
+  releaseAtCentre(tapped, q.hit);
+  state->draw(*tapped.canvas, *tapped.frame, dink::boards::fixtures());
+  const fui::ActionEvent raised = tapped.frame->finish();
+  EXPECT_EQ(raised.action, static_cast<fui::ActionId>(Action::Key));
+  EXPECT_EQ(raised.value, 'q');
+}
+
+TEST(Components, PagerDisablesAtTheEnds) {
+  const fui::Rect rect{tokens::kScreenMargin, 200, 620, tokens::kTouchTarget};
+  const fui::Rect previous{rect.x, rect.y, tokens::kTouchTarget, rect.height};
+  const fui::Rect next{static_cast<int16_t>(rect.right() - tokens::kTouchTarget), rect.y, tokens::kTouchTarget,
+                       rect.height};
+  struct Case {
+    uint16_t page;
+    fui::Rect tapped;
+    Action expected;
+  };
+  const Case cases[] = {
+      {1, previous, Action::None},
+      {1, next, Action::PageNext},
+      {5, previous, Action::PagePrev},
+      {5, next, Action::None},
+  };
+  for (const Case& each : cases) {
+    dink::ui::PagerProps props;
+    props.page = each.page;
+    props.pageCount = 5;
+    props.label = each.page == 1 ? "Page 1 of 5" : "Page 5 of 5";
+    Scene scene;
+    releaseAtCentre(scene, each.tapped);
+    dink::ui::pager(*scene.canvas, *scene.frame, rect, props);
+    const fui::ActionEvent raised = scene.frame->finish();
+    EXPECT_EQ(raised.action, static_cast<fui::ActionId>(each.expected)) << each.page;
+    ASSERT_EQ(scene.record.targets.size(), 1u) << each.page;
+    EXPECT_EQ(scene.record.targets[0].action,
+              static_cast<uint16_t>(each.page == 1 ? Action::PageNext : Action::PagePrev));
+    EXPECT_TRUE(scene.record.pager);
+  }
+}
+
+TEST(Components, ScrubberReportsDragPermille) {
+  const fui::Rect rect{tokens::kScreenMargin, 300, 620, tokens::kTouchTarget};
+  dink::ui::SliderRowProps props;
+  props.scrubber = true;
+  props.permille = 400;
+  props.action = Action::Scrub;
+
+  Scene scene;
+  scene.input.touchHeld = true;
+  scene.input.touchX = static_cast<int16_t>(rect.x + rect.width * 71 / 100);
+  scene.input.touchY = static_cast<int16_t>(rect.y + rect.height / 2);
+  dink::ui::sliderRow(*scene.canvas, *scene.frame, rect, props);
+  const fui::ActionEvent raised = scene.frame->finish();
+  EXPECT_EQ(raised.action, static_cast<fui::ActionId>(Action::Scrub));
+  EXPECT_NEAR(raised.dragPermille, 710, 5);
+}
+
+TEST(Components, ConfirmDialogTargetsSitOnTheTopLayer) {
+  const fui::Rect rect{tokens::kScreenMargin, 400, 620, tokens::kDialogHeight};
+  dink::ui::ConfirmDialogProps props;
+  props.message = "Delete Every summer? The file is removed from the card.";
+  props.confirm = Action::Confirm;
+  props.cancel = Action::Cancel;
+
+  Scene scene;
+  dink::ui::confirmDialog(*scene.canvas, *scene.frame, rect, props);
+  ASSERT_EQ(scene.record.targets.size(), 2u);
+  for (const dink::ui::RecordedTarget& target : scene.record.targets) EXPECT_GT(target.layer, 0);
+  EXPECT_NE(scene.record.targets[0].action, scene.record.targets[1].action);
+}
+
+TEST(Components, ListAndDialogDrawNoScrollTrack) {
+  const dink::boards::Fixtures& fixtures = dink::boards::fixtures();
+  constexpr int16_t kRows = 6;
+  ASSERT_GT(fixtures.books.size(), static_cast<size_t>(kRows));
+
+  Scene list;
+  for (int16_t row = 0; row < kRows; ++row) {
+    const dink::BookSummary& book = fixtures.books[row];
+    dink::ui::BookRowProps props;
+    props.title = book.title;
+    props.author = book.author;
+    props.trailing = "62%";
+    props.value = row;
+    const fui::Rect rect{tokens::kScreenMargin, static_cast<int16_t>(100 + row * tokens::kRowHeight), 620,
+                         tokens::kRowHeight};
+    dink::ui::bookRow(*list.canvas, *list.frame, rect, props);
+  }
+  EXPECT_EQ(list.record.targets.size(), static_cast<size_t>(kRows));
+  EXPECT_EQ(grayOutside(list, {}), 0u);
+  EXPECT_FALSE(list.record.scrollIndicator);
+
+  Scene dialog;
+  dink::ui::ConfirmDialogProps props;
+  props.message = "Delete Every summer? The file is removed from the card.";
+  props.confirm = Action::Confirm;
+  props.cancel = Action::Cancel;
+  dink::ui::confirmDialog(*dialog.canvas, *dialog.frame,
+                          fui::Rect{tokens::kScreenMargin, 400, 620, tokens::kDialogHeight}, props);
+  EXPECT_GT(dialog.ink(fui::Rect{tokens::kScreenMargin, 400, 620, tokens::kDialogHeight}), 0u);
+  EXPECT_EQ(grayOutside(dialog, {}), 0u);
+  EXPECT_FALSE(dialog.record.scrollIndicator);
 }
