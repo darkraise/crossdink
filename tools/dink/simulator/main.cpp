@@ -169,6 +169,10 @@ int render(int argc, char** argv) {
     std::fprintf(stderr, "dink-sim: cannot read font %s\n", missing.c_str());
     return kExitUsage;
   }
+  if (!dink::boards::fixturesReady(&missing)) {
+    std::fprintf(stderr, "dink-sim: cannot read fixture %s\n", missing.c_str());
+    return kExitUsage;
+  }
 
   for (const Job& job : jobs) {
     const std::string folder = args.out + "/" + job.board->name;
