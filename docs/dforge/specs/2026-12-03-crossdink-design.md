@@ -307,7 +307,9 @@ statements and state matrices.
   colours, the two bundled font families, and focus ring style. No screen uses a raw value.
 - **UI-2** — Component set on FreeInkUI: status strip, tab bar, hero book card, cover tile,
   book row, segmented filter, pager, sheet, slider row, setting row, toast, inline progress,
-  empty-state block. Every screen is built only from these.
+  empty-state block, button, header bar, confirm dialog, and search field with keyboard.
+  Every screen is built only from these and from four basics that carry no interaction
+  (text label, rule, icon, image).
 - **UI-3** — Home: status strip, hero card for the current book, Reading shelf, Recently
   added shelf, tab bar, as wireframed in 8.5.
 - **UI-4** — Library: heading with search, four-way filter, sort and view controls, paged
@@ -367,7 +369,7 @@ statements and state matrices.
 
 | ID | Promise |
 |---|---|
-| OP-1 | Built screens match their state boards in components, tokens, hierarchy and copy; pixel offsets may differ |
+| OP-1 | Built screens match their state boards in components, tokens, hierarchy and copy. A board is rendered from the same view as the built screen, so a pixel difference on an approved board is a failed check until the owner approves it |
 | OP-2 | Proven at 684×1216 portrait for all screens and 1216×684 landscape for the reading page, in Light and Night |
 | OP-3 | Proven with the worst-case dataset: 5,000 books, 120-character titles, Vietnamese and English mixed, books with no cover and no metadata, a 3 MB single-chapter book, an empty SD card |
 | OP-4 | Every flow walked by touch only and by keys only, in the simulator and on the device |

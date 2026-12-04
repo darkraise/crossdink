@@ -37,15 +37,40 @@
   - Approved board images are committed to the repository, in plain git, as the binding
     record.
   - The on-screen keyboard is a QWERTY layout whose keys are smaller than the 104 px touch
-    target. A30 asks the owner to accept that exception.
-  - Every state is rendered in Light and in Night. Each screen's populated and worst-case
-    states are also rendered in Vietnamese.
+    target. The owner accepted that exception at the spec review (A30, below).
+  - Every state is rendered in Light and in Night. The states the state matrix (3.8) names
+    as populated or worst case are also rendered in Vietnamese, and every state is laid
+    out and checked in both languages.
   - UI strings live in a Crossdink string table under `src/dink/`, not in upstream's
     `lib/I18n`, which could only be extended by editing upstream files.
-  - The window uses SDL2, added to the pinned Windows toolchain. CI does not build the
-    window.
+  - The window uses SDL2, installed by `tools/dink/setup` with the other Windows host
+    packages. CI does not build the window.
   - Reader chrome and sheets over a landscape page are not boarded in E1; the product
     contract (OP-2) asks for landscape on the reading page only.
+  - OP-1 is read strictly. The product spec's OP-1 lets pixel offsets differ; here a pixel
+    difference on an approved board is a failed check until the owner approves it, because
+    a board rendered from the same view cannot differ unless the screen changed. The cost
+    is a re-approval sitting whenever an approved board changes, including after an
+    upstream merge that changes the toolkit's drawing. The product spec's OP-1 line is
+    amended to match when this spec is approved.
+- **Spec review (owner, 2026-12-04).**
+  - A19, asked "May the set grow by these four, with the product spec's UI-2 line amended
+    to match?", the owner answered "Right (Recommended)".
+  - A27, asked "Should the UI instead have a text-size setting, for example Standard and
+    Large, which would add a second full set of boards?", the owner answered "Right
+    (Recommended)": one fixed UI text scale and no UI text-size setting.
+  - A30, which is also the one item the Fable review left undecided, asked "Accept this
+    exception, or use a five-column letter grid that keeps 104 px keys?", the owner
+    answered "Right: QWERTY (Recommended)".
+  - Asked whether CI should run early on the pushed work, the owner answered "After the
+    first task (Recommended)".
+  - Asked what happens to the work branch when the plan is finished, the owner answered
+    "Merge into feat/crossdink (Recommended)".
+  - Asked to approve the spec, the owner answered "Approve and run unattended".
+
+Early CI: first — consented 2026-12-04
+
+Finish: merge
 
 ## 1. Goal
 
@@ -75,9 +100,9 @@ Read on 2026-12-04 from `feat/crossdink` at `a2ce5312` (SDK submodule at `4af0c3
   `Frame` routes taps and key focus to actions and resolves pressed and focused states.
 - **The toolkit has no 16-level image format.** `BitmapFormat` offers `Mask1`, `BW1`,
   `Gray2` and `NativeBmp`.
-- **The SDK's own host scripts fail on the pinned compiler.** They pass `-Werror`, and GCC
-  16.2 raises a new `-Wextra` warning in `components/lists/list.h`. Without `-Werror` the
-  same sources compile and pass.
+- **The SDK's own host scripts fail on the installed host compiler.** They pass
+  `-Werror`, and GCC 16.2 raises a new `-Wextra` warning in `components/lists/list.h`.
+  Without `-Werror` the same sources compile and pass.
 - **Upstream's screens draw through `GfxRenderer`,** which needs the hardware layer. They
   are not reusable in a thin simulator, and Crossdink's screens are new code anyway
   (product spec 7.2).
@@ -121,10 +146,17 @@ Rules for the code under `src/dink/ui/` and `src/dink/screens/`:
 - SDK headers are included as system headers in Crossdink's host builds, so a warning in
   SDK code never fails a Crossdink build.
 
+One rule outside those folders: no binary file is added under `tools/dink/` without a
+`binary` line in `tools/dink/.gitattributes`, whose `* text eol=lf` would otherwise
+rewrite it.
+
 Because the firmware build compiles `src/dink/`, every view is proven to compile for the
-device from its first commit. Nothing in upstream calls it, so the image does not grow:
+device from its first commit, except the canvas's 16-level branch, which the firmware
+first compiles in E4 (3.3). Nothing in upstream calls it, so the image does not grow:
 the budget is 4,096 bytes of growth in `firmware.bin` across the whole epic, measured
-against the build of `a2ce5312`, the commit E1 starts from.
+against the build of `a2ce5312`, the commit E1 starts from. The first commit that adds
+code under `src/dink/` measures it, and each board's approval measures it again, so
+growth is seen when it starts and not at the end.
 
 ### 3.2 The simulator
 
@@ -132,10 +164,18 @@ The simulator allocates the two frames the device has, in the panel's native lay
 1-bit frame and a 4-bpp 16-level frame, 1216×684. A toolkit `DisplayTarget` over them
 draws in portrait (684×1216) or landscape (1216×684). The output image is the 16-level
 frame, turned to the logical orientation and written as a 4-bit grayscale PNG by a small
-chunk writer over the deflate code already in the repository (`lib/miniz`). No image
-library is added.
+chunk writer, with a matching reader that `--check` uses to compare decoded pixels. Both
+sit over `lib/miniz/third_party/miniz.c`, which the simulator compiles itself with deflate
+enabled, because the firmware's `lib/miniz/src/MinizConfig.h` defines
+`MINIZ_NO_DEFLATE_APIS`. This vendored third-party file is the only part of the upstream
+tree the simulator compiles; no firmware logic runs in it. No image library is added.
 
-One binary, `build/dink/sim/dink-sim`, with three subcommands behind two scripts:
+The simulator is a CMake project at `tools/dink/simulator/`, built with Ninja into
+`build/dink/sim/` by both scripts. The `test/dink` project includes it with
+`add_subdirectory`, so the tests, the board runner and the window are compiled from one
+list of sources and flags.
+
+One binary, `build/dink/sim/dink-sim`, behind two scripts:
 
 - `bash tools/dink/boards` builds the simulator, renders every catalogued state and writes
   the gallery (3.8). `--check`, `--approve` and `--approved` are described in 3.9.
@@ -171,8 +211,10 @@ part of a board state: the key presses or the held touch point replayed into the
 scrubber mid-drag. Two renders of the same inputs give the same pixels, on Windows and on
 `ubuntu-latest`.
 
-The render path uses integer arithmetic only: the toolkit and FreeType are integer and
-fixed-point code, glyphs come from the FreeType backend and never from stb_truetype, and
+The render path uses integer arithmetic only: the toolkit's drawing and hit-testing code
+and FreeType are integer and fixed-point code (the toolkit's only `float` is in
+`touchToLogical` and the edge-swipe helpers, which no board calls), glyphs come from the
+FreeType backend and never from stb_truetype, and
 Crossdink's own drawing and layout code declares no `float` or `double`. Pixel identity
 across compilers is therefore a property of the code, not of a compiler version.
 
@@ -205,18 +247,24 @@ and from then on the device runs the same source the boards were rendered with.
 - **Font roles.** Four chrome roles at the sizes of product spec 8.2 (caption 26 px, body
   34 px, title 44 px, heading 56 px) in Be Vietnam Pro, and the reading role in Literata.
   The weights are fixed by the look round. E1 commits only the font files its boards use,
-  at most two weights of the sans.
+  at most two weights of the sans. The toolkit's target has eight font slots; four chrome
+  roles in two weights can fill them all, so the reading role is assigned to a slot per
+  render.
 - **Glyphs.** Chrome glyphs come from the FreeType backend and are cut to solid ink at a
   coverage threshold, so chrome stays 1-bit. The cut is made in Crossdink's glyph source
   for a glyph of any size: the toolkit's own bridge thresholds only glyphs that fit a
   64×64 buffer, which a 56 px heading glyph with stacked diacritics can exceed. FreeType's
   monochrome rasteriser is not used. Reading text keeps its coverage and is drawn in 16
-  levels.
+  levels. The hinting mode and the coverage threshold of chrome text are tokens fixed by
+  the look round. The starting point is the auto-hinter's Light mode with the cut at half
+  coverage, which upstream's note in `platformio.ini` records as needed for thin strokes
+  to survive a 1-bit cut.
 - **Font engine options.** The simulator and `test/dink` compile the font engine with the
   same `FREEINK_FONT_*` options as the `metalio_eink4_plus` environment, read from
   `platformio.ini` by the build script, so board glyphs are the device's glyphs.
 - **Missing glyphs.** A character neither family covers draws a box of the glyph's
-  advance. Nothing crashes and nothing misaligns.
+  advance. A character above U+FFFF draws the toolkit's `?`. Nothing crashes and nothing
+  misaligns.
 
 ### 3.4 Tokens (UI-1)
 
@@ -229,7 +277,8 @@ reader text 28 to 72 px in 2 px steps with 44 px as default, reader margins 24 t
 edge dead band 24 px, and pure black and white chrome.
 
 Fixed by the look round: stroke widths, corner radii, the spacing scale, type weights, the
-tab bar and selection treatment, and the focus ring style.
+tab bar and selection treatment, the focus ring style, and the disabled treatment, which
+cannot be a gray.
 
 A lint in the host tests fails when a file under `src/dink/screens/` or
 `src/dink/ui/components/` holds an integer literal above 2 or names a toolkit `Color`.
@@ -245,44 +294,61 @@ on hit areas. Keyboard keys are the one exception (3.5).
 
 Each component is a function that takes a canvas, a rectangle and a props struct, built on
 a toolkit component where one fits. Views call components and layout helpers only; a view
-never calls a drawing primitive.
+never calls a drawing primitive. A layout helper either computes rectangles or places one
+of four basics, which carry no interaction and take every size and colour from the
+tokens: a text label in a font role, a rule, an icon and an image. The basics are not
+components; the Components board shows them on a page of their own. Everything else a
+board shows is one of the seventeen: the reading page's footer line and the indexing line
+are variants of the status strip, the bookmark mark and the New mark are icons, a shelf
+heading is a label beside a secondary button, and the tap-zone diagram is built from
+rules and labels.
 
-| # | Component | Built on |
-|---|---|---|
-| 1 | Status strip | toolkit status bar and battery indicator |
-| 2 | Tab bar | toolkit tab bar |
-| 3 | Hero book card | toolkit book card |
-| 4 | Cover tile | new, with a typographic placeholder for a missing cover |
-| 5 | Book row | toolkit list row |
-| 6 | Segmented filter | new |
-| 7 | Pager | new |
-| 8 | Sheet | toolkit sheet |
-| 9 | Slider row | toolkit slider row; the chapter scrubber is a variant |
-| 10 | Setting row | toolkit setting, toggle and stepper rows |
-| 11 | Toast | toolkit toast, with an optional action |
-| 12 | Inline progress | toolkit progress bar, with a label and Cancel |
-| 13 | Empty-state block | toolkit message panel |
-| 14 | Button | toolkit button; primary, secondary and toggle variants |
-| 15 | Header bar | toolkit header; Back, title and up to two actions |
-| 16 | Confirm dialog | toolkit option dialog |
-| 17 | Search field and keyboard | toolkit text field and QWERTY keyboard, with the key exception below |
+| # | Component | Built on | Control states on the board |
+|---|---|---|---|
+| 1 | Status strip | toolkit status bar and battery indicator | default, low battery, charging |
+| 2 | Tab bar | toolkit tab bar | default, selected, key focus, pressed |
+| 3 | Hero book card | toolkit book card | default, key focus, pressed |
+| 4 | Cover tile | new, with a typographic placeholder for a missing cover | default, placeholder, key focus, pressed |
+| 5 | Book row | toolkit list row | default, key focus, pressed |
+| 6 | Segmented filter | new | default, selected, key focus, pressed |
+| 7 | Pager | new | default, key focus, pressed, disabled at the first and last page |
+| 8 | Sheet | toolkit sheet | default |
+| 9 | Slider row | toolkit slider row; the chapter scrubber is a variant | default, key focus, pressed mid-drag, disabled |
+| 10 | Setting row | toolkit setting, toggle and stepper rows | default, key focus, pressed, checked, disabled at a stepper's limit |
+| 11 | Toast | toolkit toast, with an optional action | default; on its action, key focus and pressed |
+| 12 | Inline progress | toolkit progress bar, with a label and Cancel | default; on Cancel, key focus and pressed |
+| 13 | Empty-state block | toolkit message panel | default; on its action, key focus and pressed |
+| 14 | Button | toolkit button; primary, secondary and toggle variants | for each variant: default, key focus, pressed, disabled; checked for toggle |
+| 15 | Header bar | toolkit header; Back, title and up to two actions | default; on Back and on an action, key focus and pressed |
+| 16 | Confirm dialog | toolkit option dialog | default, key focus, pressed |
+| 17 | Search field and keyboard | toolkit text field and QWERTY keyboard, with the key exception below | default, key focus on a key, pressed on a key, a field holding text |
+
+Several toolkit components paint a dithered gray that no property turns off: the disabled
+slider and checkbox, the book card's progress track and default cover placeholder, and
+the scroll tracks of the list and the option dialog. In the 16-level frame a dithered
+gray is a flat gray level, which 3.3 and A7 forbid in chrome. A Crossdink component
+therefore uses a toolkit component only along the paths that paint black and white and
+draws the rest itself: the hero card passes its own cover painter and draws its own
+progress bar, and no Crossdink component enters a toolkit disabled branch. "Built on"
+means the toolkit part is used where it paints 1-bit, not that it is used whole.
 
 Components 14 to 17 are additions to the thirteen that UI-2 names. The product spec's own
 wireframes need them (Continue reading, the reader's top bar, the Delete confirmation,
-Library search), and UI-2 says every screen is built only from the set. A19 asks the owner
-to confirm them; on confirmation the product spec's UI-2 line is amended in the same
-commit.
+Library search), and UI-2 says every screen is built only from the set. The owner
+confirmed them at the spec review (A19), and the product spec's UI-2 line is amended in
+the commit that records the approval.
 
 **The keyboard exception.** Ten 104 px keys with 16 px gaps need 1,184 px and the screen
-is 684 px wide. The keyboard is therefore QWERTY with ten keys per row, each hit area at
-least 64 px wide and 104 px tall, adjacent with no gap. That is about 5.5 mm by 8.9 mm,
-close to a phone's keys. It has no diacritic keys: search folds Vietnamese diacritics
-(UX-6), so "so do" finds "Số Đỏ". A30 asks the owner to accept the exception; the
-alternative is a five-column letter grid that keeps 104 px keys.
+is 684 px wide. The keyboard is therefore QWERTY with ten keys per row. It runs the full
+684 px width of the screen, outside the 32 px screen margin, which gives ten 68 px keys;
+each hit area is at least 64 px wide and 104 px tall, adjacent with no gap. A 68 px key
+is about 5.8 mm by 8.9 mm, close to a phone's keys. It has no diacritic keys: search
+folds Vietnamese diacritics
+(UX-6), so "so do" finds "Số Đỏ". The owner accepted the exception at the spec review
+(A30); the rejected alternative is a five-column letter grid that keeps 104 px keys.
 
-The Components board shows every component in each control state it has: default, key
-focus, pressed, disabled, and selected or checked. Hover, invalid and read-only are
-unreachable on this device.
+The Components board shows every component in each control state the table lists for it.
+Hover, invalid and read-only are unreachable on this device.
 
 ### 3.6 Screens as views
 
@@ -299,18 +365,21 @@ A board state is a named instance of the screen's state struct, built from the d
 `test/dink/fixtures/`. The fixtures enter through the same struct real data will use, so a
 board cannot show something the view could not show on the device.
 
-**The dataset (OP-3)** is produced at test time by a seeded generator under
-`test/dink/`; the generator is committed, its output is not. It yields 5,000 book
-records, titles up to 120 characters, Vietnamese and English mixed, books with no cover,
-books with no metadata (file name only), a record for a 3 MB single-chapter book, one
-title holding a character outside both fonts, and an empty card. No book file exists in
+**The dataset (OP-3)** is produced at run time, by the tests and by the simulator alike,
+from a seeded generator under `test/dink/`; the generator is committed, its output is
+not. It uses its own integer generator and no standard-library distribution or shuffle,
+whose results differ between library versions. It yields 5,000 book records, titles up
+to 120 characters, Vietnamese and English mixed, books with no cover, books with no
+metadata (file name only), a record for a 3 MB single-chapter book, one title holding a
+character outside both fonts, one Vietnamese title in decomposed form (base letters
+followed by combining marks), and an empty card. No book file exists in
 E1: a view never opens one, so a book is its record. Fixture covers are a handful of
 committed 16-level images, either generated typographic covers or public-domain artwork;
 no JPEG decoding happens in E1.
 
 **The reading page's text block** is stand-in text: English and Vietnamese public-domain
 prose set in Literata by a simple justifier in the simulator. The footer, the bookmark mark
-and every other part of the page are the real components. The gallery labels the text
+and every other part of the page are the real components and basics (3.5). The gallery labels the text
 block as a stand-in.
 
 ### 3.7 The look round
@@ -336,14 +405,22 @@ built before the pick.
 ### 3.8 The boards and the gallery (UI-12)
 
 Fifteen boards: Components, and one per screen. Every state is rendered in Light and
-Night at 684×1216; the Reading page's states are also rendered at 1216×684. Each screen's
-populated and worst-case states are also rendered in Vietnamese.
+Night at 684×1216; the Reading page's states are also rendered at 1216×684. The states the
+state matrix names as populated or worst case are also rendered in Vietnamese. The board
+runner lays out every state in both languages and writes its record (3.2) for both, so
+the truncation and ergonomics tests cover Vietnamese in every state; only the images
+named above are written and committed in Vietnamese.
+
+A board shows the settled 16-level frame. The fast 1-bit frame the device shows first
+differs from it only inside image and reading-text rectangles.
 
 The gallery is static HTML at `build/dink/boards/index.html`, opened from disk. It has one
 page per board. Each state is shown at device pixels on a paper-toned background, labelled
 with its name and contract IDs, with a Light and Night switch, a language switch and a
 half-size view. A board that changed since its approval shows the approved image beside
-the new one.
+the new one. The gallery has a Copy page listing every entry of the string table in
+English and Vietnamese with the states that use it, which is where the owner reviews the
+Vietnamese wording of states that have no Vietnamese image.
 
 Across all screens: **offline** is unreachable, because no boarded screen needs the
 network and Wi-Fi is off by default. **No SD card** replaces Home, Library and the reader
@@ -384,7 +461,7 @@ commit as the board's approval.
 | empty, filtered | "No finished books yet" with Show all |
 | indexing | the status line beside the pager; rows not yet read show the file name as title |
 | loading | the first page with placeholder covers |
-| worst case | 5,000 books, pager "1/417"; 120-character titles; file-name-only books; mixed languages |
+| worst case | 5,000 books, the pager showing page 1 of the count the view's page size gives; 120-character titles; file-name-only books; mixed languages |
 | error | "Couldn't read the library" with Rebuild index |
 | key focus, pressed | the ring on a row and on the filter; the highlight on a row |
 
@@ -400,6 +477,7 @@ commit as the board's approval.
 | chapter start | a chapter heading |
 | image | a 16-level image on the page |
 | bookmarked | the bookmark mark in the corner |
+| worst case | a Vietnamese page at 72 px text and 96 px margins |
 | loading | title and inline progress "Opening…" with Cancel (the 3 MB single-chapter book) |
 | error | "Couldn't open this book" with Back to library |
 | key focus, pressed | unreachable: the page has no focusable element and a page turn replaces the page |
@@ -423,6 +501,7 @@ commit as the board's approval.
 | sliders | minimum, middle, maximum; light off |
 | toggles | Wi-Fi off, connecting, on; Night off and on; Refresh pressed |
 | error | Wi-Fi returns to off with the toast "Couldn't connect to [network]" |
+| worst case | the error toast with a 32-character network name |
 | key focus | the ring on a slider and on a toggle |
 
 **Book sheet** (UI-8)
@@ -457,18 +536,64 @@ commit as the board's approval.
 | worst case | the longest Vietnamese labels; a 32-character network name cut in the value, never in the label |
 | key focus, pressed | the ring on a group and on a row; the highlight on a row |
 
-The group pages list a first draft of rows. The board is where the owner settles them.
+The group pages list a first draft of rows. The board is where the owner settles them. E4
+leaves out a row whose feature is not built yet through a board update, and the epic that
+builds the feature puts it back.
 
 **System screens** (UI-10)
 
 | Board | States |
 |---|---|
 | First-run setup | language; reading font with a sample; tap-zone hand with a zone diagram; a step count, Back and Next; the last step's Start reading; key focus |
-| Sleep screen | the current book's cover with title and progress; a chosen image; the placeholder for a missing cover; no book; low battery line |
+| Sleep screen | the current book's cover with title and progress; a chosen image; the placeholder for a missing cover; a 120-character title with no cover; no book; low battery line |
 | No SD card | no card, with Try again and Power off; an unreadable card, with what to do |
 | Low battery | too low to read, with "Plug in to charge"; charging with its percentage |
 | Crash report | restarted after a problem, report saved, Continue and Home; the boot-loop variant that opened Home in place of the book |
 | Firmware update | update found with versions, Install and Not now; installing with progress and "Do not power off"; updated; failed and still on the old version; invalid file |
+
+**State matrix (UX-12).** Offline, no SD card and low battery are answered once for all
+screens above. The other six catalogue states map to the tables as follows; "none"
+carries its reason, and behaviour a later epic owns is marked deferred.
+
+- **Home:** loading, populated, worst case, error and indexing are the states of those
+  names; empty is first use and nothing in progress.
+- **Library:** loading, worst case, error and indexing are the states of those names;
+  populated is populated, list and populated, grid; empty is empty, first use and empty,
+  filtered.
+- **Reading page:** populated is reading; loading and error are the states of those
+  names; worst case is a Vietnamese page at 72 px text and 96 px margins; empty (a book
+  with no text) is deferred to E6's re-board; indexing is none, because indexing pauses
+  while a book is open (UX-7).
+- **Reader chrome:** populated is shown; worst case is long title; empty is no chapters;
+  loading is none, because the chrome opens only over a page already shown; error is
+  none, because the chrome raises actions and shows no result of its own; indexing is
+  none (UX-7).
+- **Quick panel:** populated is open; loading is Wi-Fi connecting; error is the state of
+  that name; worst case is the error toast with a 32-character network name; offline is
+  Wi-Fi off, the one exception to the note above; empty is none, because the controls are
+  fixed; indexing is none, because the panel shows no library data.
+- **Book sheet:** populated is in progress; worst case is the state of that name; loading
+  is the worst case's placeholder, which also stands for a cover not decoded yet; empty
+  is none, because a sheet always belongs to one book; error (an action that fails) is
+  deferred to E5; indexing is the worst case's file-name-only title.
+- **Text sheet:** populated is open; worst case is the state of that name; loading is
+  applying; empty is none, because the bundled fonts are always listed; error (a card
+  font that cannot be loaded) is deferred to E6; indexing is none (UX-7).
+- **Settings:** populated is groups and one page per group; worst case is the state of
+  that name; loading and empty are none, because the rows are fixed and held in memory;
+  error is deferred to the epic that builds each row's action; indexing is none, because
+  Rebuild index starts it and the Library shows it.
+- **First-run setup, No SD card, Low battery and Crash report:** populated is every state
+  listed; worst case is none beyond the Vietnamese render, because the copy is fixed;
+  loading, empty, error and indexing are none, because these screens show nothing that
+  loads, can be absent or can fail.
+- **Sleep screen:** populated is the current book's cover with title and progress; worst
+  case is a 120-character title with no cover; loading is the placeholder for a missing
+  cover; empty is no book; error and indexing are none, because the screen is drawn once
+  from what is already known.
+- **Firmware update:** populated is update found; loading is installing; error is failed
+  and invalid file; worst case is none beyond the Vietnamese render; empty is none,
+  because the screen opens only when an update file exists; indexing is none.
 
 ### 3.9 Approval and the binding record
 
@@ -485,22 +610,35 @@ words quoted, and the manifest's hash. The command is run only with words the ow
 in the conversation. The record of consent is the quoted words and the commit; the hash
 only shows that the row and the images belong together.
 
+**Line endings.** E1 adds `.gitattributes` files under its own roots:
+`docs/dink/boards/.gitattributes` and `test/dink/.gitattributes` hold `* text eol=lf`
+followed by `*.png binary` and a `binary` line for the fixture image format, and
+`src/dink/.gitattributes` holds `*.ttf binary` and `*.otf binary`. The manifest hash is
+taken over the file's bytes, so every platform must check out the same bytes.
+
 **Changing an approved board.** While later boards are built, shared components keep
 changing, and every board that uses them changes with them. The commit that causes such a
 change also runs `bash tools/dink/boards --update <board>...`, which replaces the
 committed images and manifest and sets the row to `pending`, keeping the earlier approval's
 date and words beside it. A pending board is honest and green: its committed images equal
 a fresh render, and the row says the owner has not seen them yet. The owner clears pending
-boards in one sitting; the gallery shows each pending state beside the image last
-approved, read from git history.
+boards in one sitting. `--update` on an approved board also writes into the row the
+commit that HEAD names at that moment, which still holds the approved images; a later
+`--update` on a pending board keeps it. The gallery shows each pending state beside the
+image last approved, read from that commit with `git show`. If the commit is no longer in
+the repository, the gallery says so and shows the pending image alone.
 
 **Checking.** `bash tools/dink/boards --check` renders every board that has a row and
 fails, naming the board and the states, when:
 
-- a fresh image differs from the committed one, which means a change reached the UI
-  without `--update`;
+- a fresh image's decoded pixels differ from the committed one's, which means a change
+  reached the UI without `--update`;
 - a catalogued state, theme or language of that board has no committed image;
-- a row's hash does not match its manifest.
+- a row's hash does not match its manifest;
+- a committed image's SHA-256 differs from its manifest entry, the manifest lists an image
+  that is absent, or the board's folder holds an image the manifest does not list;
+- a row, a folder under `docs/dink/boards/` or a committed image names a board or a state
+  the catalogue no longer has.
 
 For each differing state it writes the fresh image and a difference image under
 `build/dink/boards/diff/` and prints the count of differing pixels and their bounding box.
@@ -510,8 +648,11 @@ This check is a test of the `test/dink` project, so it runs inside the `host-tes
 **Closing.** `bash tools/dink/boards --approved` exits 0 only when every catalogued board
 has a row in state `approved` and passes `--check`. E1's last task adds it to
 `docs/dforge/gates.md` as a third gate, applying to changes under `src/dink/`,
-`lib/Dink*/`, `test/dink/` and `tools/dink/simulator/`, and to a change of the
-`freeink-sdk` commit. From then on a later epic that adds or changes a screen or a state
+`lib/Dink*/`, `test/dink/`, `tools/dink/simulator/` and `docs/dink/boards/`, and to a
+change of the `freeink-sdk` commit. It is evaluated when a change is closed for merge,
+not at each commit: commits with pending boards land on the working branch, as the
+paragraph above allows. The gate declares no `Tier`, which dforge reads as `branch`: it
+runs before the final review and before a merge, never as a per-task check. From then on a later epic that adds or changes a screen or a state
 cannot merge with a board pending or missing, which is the product spec's design-first
 rule made checkable.
 
@@ -529,9 +670,11 @@ raised with the owner.
   and is skipped.
 - **Static analysis and format.** `src/dink/` is covered by the existing `format` and
   `static` steps and must pass them with no baseline entry.
-- **Toolchain.** `tools/dink/setup` installs and verifies SDL2 from MSYS2 on Windows at a
-  pinned version. On Linux SDL2 is optional: the window is built only where SDL2 is found,
-  and the board runner never needs it.
+- **Toolchain.** `tools/dink/setup` installs SDL2 from MSYS2 on Windows with the other
+  host packages and verifies that SDL2 2.x is present, as it does for zlib and expat. No
+  exact version is pinned: the window is outside the pixel path. On Linux SDL2 is
+  optional: the window is built only where SDL2 is found, and the board runner never
+  needs it.
 - **CI.** `dink-ci.yml` uploads `build/dink/boards/` when the check job fails, so a
   difference that appears only on Linux can be looked at.
 - **Documents.** `docs/dink/development.md` gains the two commands and their green
@@ -546,7 +689,7 @@ raised with the owner.
 | A font file is missing or unreadable | exit non-zero, name the file |
 | SDL2 is not installed and the window is asked for | exit non-zero, say that `tools/dink/setup` installs it |
 | A fixed label does not fit | the render succeeds and records it; the truncation test fails and names the label, state and language |
-| A target is smaller than 104×104 px or closer than 16 px to another | the render succeeds and records it; the ergonomics test fails and names the target |
+| A target is smaller than 104×104 px or closer than 16 px to another (keyboard keys are measured against 3.5's exception) | the render succeeds and records it; the ergonomics test fails and names the target |
 | A committed image differs from a fresh render | `--check` fails, names the board and states, prints the pixel count and bounding box, and writes the fresh and difference images |
 | A board with a row gains a state that has no committed image | `--check` fails and names the state |
 | `--approve` names a board with a failing truncation or ergonomics record | refused, nothing is copied |
@@ -561,10 +704,16 @@ raised with the owner.
   SDK notes that this path is covered by host tests only, so E4's first screen is also its
   first proof on the panel.
 - **Glyph cost.** First-use rasterisation time on the S31 is unmeasured; E4 measures it
-  against S5.
+  against S5. If E4 finds run-time rasterisation too slow, glyphs cached or pre-baked from
+  the same engine and options give the same pixels, so the choice can be reversed without
+  touching the boards.
 - **The reading page.** E6 re-boards it from the real EPUB engine and gets the new board
-  approved before building the reader. E6 also boards chrome and sheets over a landscape
-  page.
+  approved before building the reader. The boards that show the page behind them (Reader
+  chrome, Text sheet, Quick panel) go pending with it and are approved in the same
+  sitting. E6 also boards chrome and sheets over a landscape page.
+- **Edge dead band and the keyboard.** E4 decides whether the 24 px dead band applies
+  outside the reading page. If it does, the first and last key of each keyboard row lose
+  24 of their 68 px, so E4 exempts the keyboard rows or re-boards the keyboard.
 
 ## UI/UX contract
 
@@ -579,9 +728,9 @@ below; every other item belongs to the epic the product spec's section 10 names.
   8.2, the black and white chrome colours for Light and Night, the font roles for the two
   bundled families, and the focus ring style. No view or component holds a raw size or
   colour (3.4).
-- **UI-2** — Component set: the seventeen components of 3.5, each rendered on the
-  Components board in every control state it has. Every screen is built only from them.
-  Board: `docs/dink/boards/components/`.
+- **UI-2** — Component set: the seventeen components and four basics of 3.5, each
+  rendered on the Components board, a component in every control state 3.5 lists for it.
+  Every screen is built only from them. Board: `docs/dink/boards/components/`.
 - **UI-12** — State boards: one board for each of the fourteen screens of UI-3 to UI-10,
   showing every state of 3.8, rendered by the simulator from the real views at 684×1216.
   Boards: `docs/dink/boards/<screen>/`.
@@ -590,8 +739,8 @@ below; every other item belongs to the epic the product spec's section 10 names.
 
 - **UX-12** — State matrix: for each boarded screen, every state of the product
   catalogue (loading, empty, populated, worst case, error, offline, low battery, no SD
-  card, indexing) is either a state in 3.8 or recorded there as unreachable with its
-  reason.
+  card, indexing) is a state in 3.8, or is recorded in 3.8's state matrix as none or as
+  deferred to a named epic, with its reason.
 
 ### Output promise
 
@@ -611,50 +760,54 @@ budgets). E1 builds no flow and nothing runs on the device.
 - Data services, the library index and cover decoding (E5).
 - The real EPUB text block, vector reader fonts on the device and text selection (E6).
 - Running anything on the device, and where fonts live in flash (E3, E4).
-- Boards for Stats, Transfer and the reader's sub-screens (their own epics).
+- Boards for Stats, Transfer, the reader's sub-screens, whatever the chrome's Light
+  control opens, and the power sheet (their own epics).
 - Night as a setting the user can switch (E4); E1 only renders both themes.
 - Completing the string tables across the product (E4).
 - A whole-firmware simulator.
 
 ## Acceptance
 
-A1. [test, high] After `tools/dink/setup`, `bash tools/dink/boards` exits 0 on Windows and on `ubuntu-latest` and writes one 4-bit grayscale PNG per catalogued state, theme and language to `build/dink/boards/`, each 684×1216, with the Reading page's landscape states at 1216×684.
+A1. [test, high] After `tools/dink/setup`, `bash tools/dink/boards` exits 0 on Windows and on `ubuntu-latest` and writes one 4-bit grayscale PNG for each catalogued combination of state, theme, language and orientation to `build/dink/boards/`, each 684×1216, with the Reading page's landscape states at 1216×684.
 A2. [demo, high] `bash tools/dink/sim home` opens a window showing Home at 684×1216; pressing the mouse on a shelf tile shows its pressed highlight, the mapped keys move the focus ring in reading order, and the state, theme and language keys switch what is shown.
-A3. [test, neg, high] The simulator exits non-zero, lists the valid names and writes no image when given an unknown screen, state, theme or language; it exits non-zero and names the file when a bundled font is missing.
+A3. [test, neg, high] The simulator exits non-zero, lists the valid names and writes no image when given an unknown screen, state, theme or language; it exits non-zero and names the file when a bundled font is missing; on a build without SDL2 the window command exits non-zero and names `tools/dink/setup`.
 A4. [test, high] Rendering is deterministic: two renders of the same state, theme, language, orientation and input script are pixel-identical, and the images rendered on `ubuntu-latest` are pixel-identical to those rendered on Windows.
 A5. [test, high] UI-1: `DinkTokens.h` holds the values of product spec 8.2: touch target 104 px, target gap 16 px, text sizes 26, 34, 44 and 56 px, screen margin 32 px, reader text 28 to 72 px in steps of 2 with 44 as default, reader margins 24 to 96 px, edge dead band 24 px.
 A6. [test, neg, high] UI-1: the raw-value lint fails for a view or component file that holds an integer literal above 2 or names a toolkit colour, and passes on the finished tree.
-A7. [test, high] UI-1: in every board image, in Light and in Night, each pixel outside the recorded image and reading-text rectangles is level 0 or level 15.
-A8. [test, neg, high] No file under `src/dink/ui/` or `src/dink/screens/` includes an Arduino, ESP-IDF, hardware-layer or upstream `src/` header, defines a global object with dynamic initialisation, declares a `float` or `double`, or defines `FREEINK_UI_GRAY16`.
-A9. [test, high] UI-2: the Components board holds an image, in Light and Night, of each of the seventeen components in each control state 3.5 gives it.
-A10. [test, neg, high] UI-2: no file under `src/dink/screens/` calls a drawing primitive of the canvas or the toolkit; views call components and layout helpers only.
-A11. [test, neg, high] UI-12: in every catalogued state, each interactive target's hit area is at least 104×104 px and no two hit areas of the same layer are closer than 16 px; keyboard keys are checked against 3.5's exception instead.
+A7. [test, high] UI-1: in every board image, in Light and in Night, each pixel outside the recorded image and reading-text rectangles is level 0 or level 15; a recorded image rectangle holds the same levels in Light and in Night.
+A8. [test, neg, high] No file under `src/dink/ui/` or `src/dink/screens/` includes an Arduino, ESP-IDF, hardware-layer or upstream `src/` header, defines a global object with dynamic initialisation, declares a `float` or `double`, or defines `FREEINK_UI_GRAY16`. No file under `tools/dink/simulator/` or `test/dink/` that takes part in rendering declares a `float` or `double` either.
+A9. [test, high] UI-2: the Components board holds an image, in Light and Night, of each of the seventeen components in each control state 3.5's table lists for it.
+A10. [test, neg, high] UI-2: no file under `src/dink/screens/` calls a drawing primitive of the canvas or the toolkit; views call components, layout helpers and the four basics of 3.5 only.
+A11. [test, neg, high] UI-12: in every catalogued state and both languages, each interactive target's hit area is at least 104×104 px and no two hit areas of the same layer are closer than 16 px; keyboard keys are checked against 3.5's exception instead.
 A12. [test, high] UI-12: the catalogue holds the Components board and one board for each of the fourteen screens, with every state named in 3.8.
-A13. [test, high] UX-12: for each boarded screen, each of the nine catalogue states is either a rendered state or recorded as unreachable with a reason, and the gallery lists the unreachable ones.
-A14. [test, high] OP-3: the seeded generator yields the same 5,000 book records on every run, including a 120-character title, Vietnamese and English titles, a book with no cover, a book with no metadata, the record of a 3 MB single-chapter book, a title with a character outside both fonts, and an empty card; each screen's worst-case state is built from it and renders without error.
-A15. [test, neg, high] UI-12: no fixed UI label is truncated in any catalogued state in English or in Vietnamese; book titles, authors and network names may be.
+A13. [test, high] UX-12: for each boarded screen, each of the nine catalogue states is a rendered state, or is recorded in 3.8's state matrix as none or as deferred to a named epic, with a reason; the gallery shows the matrix.
+A14. [test, high] OP-3: the seeded generator yields the same 5,000 book records on every run, including a 120-character title, Vietnamese and English titles, a book with no cover, a book with no metadata, the record of a 3 MB single-chapter book, a title with a character outside both fonts, one Vietnamese title in decomposed form (base letters followed by combining marks), and an empty card; each state the matrix names as a worst case that shows book data is built from it and renders without error, and the title holding a character outside both fonts draws the missing-glyph box.
+A15. [test, neg, high] UI-12: no fixed UI label is truncated in any catalogued state, in English or in Vietnamese, including the states that have no Vietnamese image; book titles, authors and network names may be.
 A16. [test, high] OP-2: every catalogued state has a 684×1216 image in Light and in Night, and every Reading page state also has a 1216×684 image in both themes.
 A17. [test, neg, high] OP-6: every list state with more items than fit shows a pager and no scroll indicator, and no view takes a time input.
-A18. [demo, high] UI-12: `build/dink/boards/index.html` opens from disk and shows one page per board, each state at 684×1216 labelled with its name and contract IDs, with the Light and Night switch and the language switch working, and the Reading page's text block labelled as a stand-in.
-A19. [test, medium] UI-2: the component set is the thirteen components UI-2 names plus Button, Header bar, Confirm dialog, and Search field and keyboard. Q: May the set grow by these four, with the product spec's UI-2 line amended to match?
+A18. [demo, high] UI-12: `build/dink/boards/index.html` opens from disk and shows one page per board, each state at 684×1216 labelled with its name and contract IDs, with the Light and Night switch and the language switch working, the Reading page's text block labelled as a stand-in, a Copy page listing every string in English and Vietnamese, and a state that differs from its approved image shown beside that image.
+A19. [test, confirmed] UI-2: the component set is the thirteen components UI-2 names plus Button, Header bar, Confirm dialog, and Search field and keyboard.
 A20. [demo, high] The look round shows Home in three looks at 684×1216 in 16 grays, the owner's pick is recorded in the UI profile with the owner's words, `DinkTokens.h` holds the picked look, and the other variants are gone from the tree.
 A21. [demo, high] OP-1: the owner has approved every board, and `docs/dink/boards/approvals.md` holds one row per board in state `approved` with the date, the owner's words and the manifest hash.
 A22. [test, high] OP-1: `bash tools/dink/boards --approved` exits 0 on the finished branch, and exits non-zero naming the board when a catalogued board has no row or a row in state `pending`.
-A23. [test, neg, high] OP-1: with one token changed in a scratch copy of the tree, `bash tools/dink/boards --check` exits non-zero, names the boards and states that changed, prints each one's differing pixel count and bounding box, and writes its fresh and difference images; it also exits non-zero when a row's hash does not match its manifest, and when a board with a row has a catalogued state with no committed image.
+A23. [test, neg, high] OP-1: with one token changed in a scratch copy of the tree, `bash tools/dink/boards --check` exits non-zero, names the boards and states that changed, prints each one's differing pixel count and bounding box, and writes its fresh and difference images; it also exits non-zero when a row's hash does not match its manifest, and when a board with a row has a catalogued state with no committed image; it also exits non-zero when a committed image's hash differs from its manifest entry, and when an image is committed for a state the catalogue does not have.
 A24. [test, neg, high] `bash tools/dink/boards --approve` refuses a board that has a truncation or ergonomics failure, and copies nothing.
 A25. [test, high] `tools/dink/check` exits 0 on the finished branch on Windows and on `ubuntu-latest`, still prints six result lines, and its `host-tests` step runs the `test/dink` project, the board check included.
-A26. [test, neg, high] `tools/dink/build` exits 0 on the finished branch and `firmware.bin` is at most 4,096 bytes larger than the build of `a2ce5312`; `tools/dink/hooks-audit` passes with no new hook and the `freeink-sdk` commit is unchanged.
-A27. [test, medium] UI-1: the chrome has one fixed text scale, the four sizes of product spec 8.2, and no UI text-size setting; UX-13's "largest UI text size" is read as the 56 px heading size. Q: Should the UI have a text-size setting (for example Standard and Large), which would add a second set of boards?
-A28. [demo, high] `docs/dink/development.md` documents `tools/dink/boards` and `tools/dink/sim` with their green criteria, `docs/dink/design-system.md` describes the tokens, the components and how to add a screen with its board, and `docs/dforge/gates.md` declares the boards gate.
-A29. [test, high] UI-12: each screen's populated and worst-case states are also rendered in Vietnamese, and every string a boarded view uses has an English and a Vietnamese entry.
-A30. [test, medium] UI-2: the on-screen keyboard is QWERTY with ten keys per row, each key's hit area at least 64 px wide and 104 px tall with no gap between keys, and it has no diacritic keys. Q: Accept keyboard keys as the one exception to the 104 px touch target, or use a five-column letter grid that keeps 104 px keys?
-A31. [test, high] OP-1: in a scratch copy, after a token change and `bash tools/dink/boards --update` for the affected boards, `--check` exits 0, those boards' rows read `pending` with the earlier approval's date and words kept, and `--approved` exits non-zero naming them.
+A26. [test, high] `tools/dink/build` exits 0 on the finished branch and `firmware.bin` is at most 4,096 bytes larger than the build of `a2ce5312`; `tools/dink/hooks-audit` passes with no new hook and the `freeink-sdk` commit is unchanged.
+A27. [test, confirmed] UI-1: the chrome has one fixed text scale, the four sizes of product spec 8.2, and no UI text-size setting; UX-13's "largest UI text size" is read as the 56 px heading size.
+A28. [demo, high] `docs/dink/development.md` documents `tools/dink/boards` and `tools/dink/sim` with their green criteria, `docs/dink/design-system.md` describes the tokens, the components and how to add a screen with its board, and `docs/dforge/gates.md` declares the boards gate, `dink-ci.yml` uploads `build/dink/boards/` when the check job fails, and the UI profile's Harness and UI test runner lines name the simulator and `bash tools/dink/boards --check`.
+A29. [test, high] UI-12: the states the state matrix names as populated or worst case are also rendered in Vietnamese, and every string a boarded view uses has an English and a Vietnamese entry.
+A30. [test, confirmed] UI-2: the on-screen keyboard is QWERTY with ten keys per row across the full 684 px width of the screen, each key's hit area at least 64 px wide and 104 px tall with no gap between keys, and it has no diacritic keys.
+A31. [test, high] OP-1: in a scratch copy, after a token change and `bash tools/dink/boards --update` for the affected boards, `--check` exits 0, those boards' rows read `pending` with the earlier approval's date, words and commit kept, and `--approved` exits non-zero naming them.
+A32. [test, high] The `FREEINK_FONT_*` definitions the simulator and `test/dink` compile the font engine with equal those `pio project config` reports for `metalio_eink4_plus`, and the host build fails when they differ.
+A33. [test, high] `src/dink/assets/fonts/` holds only font files a font role names, at most two weights of Be Vietnam Pro, and each family's Open Font License text.
 
 ## Riskiest assumption
 
-That the SDK's UI toolkit and font engine, unmodified and built with the pinned host
-compiler, can render Crossdink's screens on this Windows machine in 1-bit and 16 levels
-with Vietnamese text. If they could not, approach A would not exist and the simulator
+That the SDK's UI toolkit and font engine, unmodified and built with the installed host
+compiler (MSYS2 UCRT64 GCC 16.2.0 on 2026-12-04; `tools/dink/setup` checks only that g++
+accepts C++20), can render Crossdink's screens on this Windows machine in 1-bit and 16
+levels with Vietnamese text. If they could not, approach A would not exist and the simulator
 would have to stub the hardware layer.
 
 Evidence, all run on 2026-12-04 with MSYS2 UCRT64 GCC 16.2.0 from `tools/dink/env.sh`,
@@ -680,6 +833,11 @@ Still unverified, and not able to sink the design:
   the comparison of committed images runs on Windows only and Linux runs every other test;
   that rewrites A4 and A25 and needs the owner's yes.
 - How legible thresholded Be Vietnam Pro is at 26 px. The look round shows it.
+- The design's own parts joined end to end: a bundled face through `FtFont` built with the
+  firmware's option set, the cut to solid ink, and `DisplayTarget` with the 16-level
+  frame. The evidence above shows each part alone. The plan's first task renders "Số Đỏ"
+  in Be Vietnam Pro at 26 px and at 56 px this way and writes the PNG before anything
+  else is built.
 
 ## Critic findings
 
@@ -716,5 +874,60 @@ One round by `dforge:judge-opus` on 2026-12-04; the report is
 - Nit, fixed — the raw-value lint's file set: `src/dink/screens/` and
   `src/dink/ui/components/` (3.4).
 - Nit, fixed — no 4-bit PNG writer exists in the repository: 3.2 names the chunk writer
-  over `lib/miniz`.
+  over the vendored miniz source (corrected by a review ruling below).
 - Nit, fixed — what the manifest hash proves: 3.9 describes it as a consistency check.
+
+## Review rulings
+
+One round by `dforge:judge-fable` on 2026-12-04; the report is
+`.dforge/spec-review-2026-12-04-e1-ui-design-system-design-1-report.md`. It left no
+Blocker or High finding open, so no second round ran. Every ruling below is applied.
+
+- Keyboard exception: sufficient with one fix; the keyboard runs the full 684 px width for 68 px keys, 3.11 names the exception, and 3.12 hands the edge dead band question to E4.
+- 16-level path not compiled in the firmware: sufficient; 3.1 now excepts the canvas 16-level branch from the compiles-for-the-device claim.
+- Critic Medium and Nit answers: spot-checked and present; three incomplete ones are ruled separately (PNG writer, FreeType option tie, pending board image).
+- UX-12 state matrix was missing: 3.8 gains the matrix and three worst-case rows; A13, A14, A29 and the contract line are reworded to it.
+- Component set could not draw the boards under A10: 3.5 adds four basics (label, rule, icon, image) placed by layout helpers; A10 and the UI-2 line name them.
+- Toolkit components paint grays that A7 forbids: 3.5 states that a component uses the toolkit only where it paints 1-bit; the disabled treatment joins the look round.
+- The check did not tie committed images to the manifest: 3.9 and A23 add the image hash, missing image, unlisted image and stale name failures.
+- Line endings could break hashes across platforms: 3.9 adds gitattributes files under the Crossdink roots.
+- Vietnamese was checked in fewer states than claimed: every state is laid out and tested in both languages, and the gallery gains a Copy page (3.8, A11, A15, A18).
+- OP-1 is tightened against the product spec: recorded in Decisions as a strict reading, with the product spec amended on approval.
+- A9 could not be proven: the table in 3.5 lists the control states of each component.
+- PNG writer cannot use the firmware miniz build: the simulator compiles the vendored miniz source with deflate, and the check compares decoded pixels through a matching reader.
+- What builds the simulator was unstated: a CMake project built with Ninja and shared with the tests; the dataset is generated at run time.
+- Boards gate missed the boards folder and its timing: the gate covers the boards folder and is a branch-tier gate, run before the final review and before a merge.
+- Read from git history gave no way to find the approved image: an update records the commit that holds the approved images (3.9, A31).
+- Library worst case named an impossible pager count: the pager shows the count the page size gives.
+- SDL2 and compiler pin wording did not match the setup script: SDL2 2.x is verified without an exact pin, and the compiler is called installed, not pinned.
+- Integer-only rule missed render code outside the source tree: A8 covers the simulator and test code, and the generator uses its own integer generator.
+- Design promises without acceptance: A32 (font option tie) and A33 (bundled fonts) are added, and A3, A7, A14, A18 and A28 are extended.
+- A1 implied every state in every language: reworded to each catalogued combination.
+- Riskiest assumption: right, with one gap; the end-to-end chain is listed as unverified and is the first task of the plan.
+- Firmware size budget measured only at the end: the first commit under the source root and each board approval measure it.
+- Two surfaces were in neither list: the Light control and the power sheet are named out of scope.
+- Chrome hinting mode and threshold were unstated: both are tokens fixed by the look round, starting from Light auto-hinting and a half-coverage cut.
+- No decomposed Vietnamese title in the dataset: one is added (3.6, A14).
+- Missing-glyph rule above U+FFFF: such a character draws the toolkit question mark.
+- Three subcommands were never named: the phrase is removed.
+- What a board depicts: the settled 16-level frame (3.8).
+- Font slots: the reading role is assigned to one of the eight slots per render.
+- Boards that show the page behind them go pending with the reading page in E6.
+- A26 tag: the neg tag is removed.
+- Settings rows for features not built yet: E4 leaves them out through a board update.
+- Binary files under the tools root need a binary line in its gitattributes file.
+- A30 question now gives the key width in millimetres; A19 and A27 are well posed.
+- Run-time chrome text from the bundled fonts: stands; reversible through cached or pre-baked glyphs from the same engine.
+- 16-gray images in a Crossdink layer beside the toolkit: stands.
+- Approved images committed in plain git: stands.
+- Light and Night for every state, Vietnamese for populated and worst case: stands as amended by the state matrix and Vietnamese coverage rulings.
+- Crossdink string table under the source root: stands.
+- SDL2 for the window and no window in CI: stands.
+- No landscape boards for chrome and sheets in E1: stands.
+- Decisions, requirements and scope: confirmed with no change.
+
+Undecided, asked at the spec review: the on-screen keyboard (the same question as A30).
+The owner chose QWERTY (see Decisions).
+
+Two unknowns the review named are settled: `a2ce5312` is the commit E1 started from
+(`git log`), and a gate with no `Tier` is a branch gate (dforge's running-gates skill).
