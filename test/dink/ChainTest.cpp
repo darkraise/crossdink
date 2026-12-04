@@ -24,7 +24,7 @@ constexpr uint16_t kCaptionPx = 26;
 constexpr uint16_t kHeadingPx = 56;
 constexpr uint16_t kReadingPx = 44;
 // Taken from the first Windows run; the early CI run proves it on ubuntu-latest.
-constexpr uint64_t kSoDoHash = 0x9accb001031028bcull;
+constexpr uint64_t kSoDoHash = 0x05fa2446ca1a09b8ull;
 
 std::vector<uint8_t> fontBytes(const char* name) {
   std::ifstream file(std::string(DINK_REPO_ROOT) + "/src/dink/assets/fonts/" + name, std::ios::binary);

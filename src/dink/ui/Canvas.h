@@ -64,6 +64,7 @@ class Canvas {
 
   void readingText(fui::Rect block, const ReadingLine* lines, uint16_t lineCount, const ReadingStyle& style);
 
+  fui::Rect screen() const { return fui::Rect{0, 0, display_.logicalWidth(), display_.logicalHeight()}; }
   Theme theme() const { return theme_; }
   Lang lang() const { return lang_; }
   Record* record() { return record_; }

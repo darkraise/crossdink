@@ -40,6 +40,7 @@ dink_test(dink_chain_test ChainTest.cpp)
 dink_test(dink_png_test PngTest.cpp)
 dink_test(dink_tokens_test TokensTest.cpp)
 dink_test(dink_canvas_test CanvasTest.cpp)
+dink_test(dink_basics_test BasicsTest.cpp)
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_test(

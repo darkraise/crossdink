@@ -17,6 +17,11 @@ constexpr uint16_t kChromeSizes[kSizesPerWeight] = {tokens::kTextCaption, tokens
 
 bool rasterize(ffont::RasterFont& font, uint32_t codepoint, uint16_t pixelSize, fui::RuntimeGlyphSource::Glyph* out) {
   if (!font.hasGlyph(codepoint)) return false;
+  // The toolkit measures a run with advance() and moves its pen by the
+  // glyph's; a hinted bitmap's own advance can differ, and a line that
+  // measured as fitting would then draw past its rectangle. Read before
+  // rasterising: the face has one glyph slot, and advance() reloads it.
+  const int16_t advance = font.advance(codepoint, pixelSize, ffont::StyleNone);
   const ffont::GlyphBitmap* bitmap = font.rasterize(codepoint, pixelSize);
   if (bitmap == nullptr) return false;
   out->coverage = bitmap->pixels;
@@ -24,7 +29,7 @@ bool rasterize(ffont::RasterFont& font, uint32_t codepoint, uint16_t pixelSize, 
   out->height = bitmap->height;
   out->xoff = bitmap->xoff;
   out->yoff = bitmap->yoff;
-  out->advance = bitmap->advance;
+  out->advance = advance;
   return true;
 }
 
@@ -159,6 +164,30 @@ fui::FontId fontId(const FontBindings& bindings, FontRole role) {
 uint16_t pixelSize(FontRole role) {
   return role == FontRole::Reading ? tokens::kReaderTextDefault
                                    : kChromeSizes[static_cast<uint8_t>(role) % kSizesPerWeight];
+}
+
+uint8_t missingGlyphs(const FontBindings& bindings, const char* utf8) {
+  const FontBindings::Faces& faces = *bindings.faces;
+  uint8_t missing = 0;
+  const auto* p = reinterpret_cast<const uint8_t*>(utf8);
+  while (*p != 0) {
+    // The toolkit's decoder: an astral character becomes '?', a stray byte is taken as it is.
+    uint32_t codepoint = *p;
+    uint8_t length = 1;
+    if ((p[0] & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80) {
+      codepoint = ((p[0] & 0x1Fu) << 6) | (p[1] & 0x3Fu);
+      length = 2;
+    } else if ((p[0] & 0xF0) == 0xE0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
+      codepoint = ((p[0] & 0x0Fu) << 12) | ((p[1] & 0x3Fu) << 6) | (p[2] & 0x3Fu);
+      length = 3;
+    } else if ((p[0] & 0xF8) == 0xF0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80 && (p[3] & 0xC0) == 0x80) {
+      codepoint = '?';
+      length = 4;
+    }
+    p += length;
+    if (!faces.sans.hasGlyph(codepoint) && !faces.serifChrome.hasGlyph(codepoint) && missing < UINT8_MAX) ++missing;
+  }
+  return missing;
 }
 
 int16_t lendReadingFont(fui::DisplayTarget& display, const FontBindings& bindings, uint16_t sizePx) {

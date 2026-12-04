@@ -37,4 +37,8 @@ struct Record {
   bool scrollIndicator = false;
 };
 
+// One JSON object on one line: every field of the record under its own name,
+// a rectangle as [x, y, width, height].
+std::string toJson(const Record& record);
+
 }  // namespace dink::ui

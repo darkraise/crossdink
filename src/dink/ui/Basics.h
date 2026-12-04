@@ -1,0 +1,42 @@
+#pragma once
+
+#include <cstdint>
+
+#include "Actions.h"
+#include "Canvas.h"
+#include "Fonts.h"
+#include "Icons.h"
+#include "Strings.h"
+#include "Toolkit.h"
+
+namespace dink::ui {
+
+enum class Align : uint8_t { Start, Centre, End };
+
+// The four basics: what a layout helper or a component places. They carry no
+// interaction and take every size and colour from the tokens.
+
+// A fixed label in the canvas's language, on one line. It is never shortened:
+// one that does not fit is drawn whole and recorded as truncated.
+void label(Canvas& canvas, fui::Rect rect, StringId id, FontRole role, Align align);
+
+// Data text, such as a book title: wrapped on spaces up to `maxLines`, the
+// last line ending in an ellipsis when the text is longer.
+void labelText(Canvas& canvas, fui::Rect rect, const char* utf8, FontRole role, Align align, uint8_t maxLines);
+
+void rule(Canvas& canvas, fui::Rect rect);
+void icon(Canvas& canvas, fui::Rect rect, IconId id);
+void image(Canvas& canvas, fui::Rect rect, const GrayImage& image);
+
+// Declares what a tap on `drawn` raises. The hit area is `drawn` grown about
+// its centre to the minimum touch target; it is returned and recorded.
+fui::Rect target(Canvas& canvas, UiFrame& frame, fui::Rect drawn, Action action, int16_t value, uint8_t layer);
+
+// As target(), with the hit area the caller gives.
+fui::Rect targetWithHit(Canvas& canvas, UiFrame& frame, fui::Rect drawn, fui::Rect hit, Action action, int16_t value,
+                        uint8_t layer);
+
+// A keyboard key: its hit area is its rectangle, with no minimum applied.
+fui::Rect keyTarget(Canvas& canvas, UiFrame& frame, fui::Rect rect, Action action, int16_t value, uint8_t layer);
+
+}  // namespace dink::ui

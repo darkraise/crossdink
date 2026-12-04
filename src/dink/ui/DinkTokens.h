@@ -30,6 +30,8 @@ inline constexpr uint8_t kKeyboardColumns = 10;
 
 inline constexpr size_t kMaxInteractions = 64;
 
+inline constexpr int16_t kIconSize = 32;
+
 // Book text is held in fixed buffers: 120 characters of up to four bytes each
 // and a terminator for a title, 60 for an author.
 inline constexpr size_t kTitleBytes = 481;

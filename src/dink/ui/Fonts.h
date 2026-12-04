@@ -117,6 +117,9 @@ fui::FontId fontId(const FontBindings& bindings, FontRole role);
 // The token size of a chrome role. Reading text has no fixed size.
 uint16_t pixelSize(FontRole role);
 
+// How many characters of `utf8` neither family holds, so are drawn as a box.
+uint8_t missingGlyphs(const FontBindings& bindings, const char* utf8);
+
 // Lends the reading slot to the serif face at `sizePx` and returns that
 // face's ascent; restoreChromeFont gives the slot back to its chrome role.
 int16_t lendReadingFont(fui::DisplayTarget& display, const FontBindings& bindings, uint16_t sizePx);
