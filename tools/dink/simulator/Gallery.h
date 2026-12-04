@@ -1,0 +1,28 @@
+#pragma once
+
+#include <string>
+
+#include "catalogue/Catalogue.h"
+#include "dink/ui/Canvas.h"
+
+namespace dink::sim {
+
+// The name `dink-sim render` gives a state's image and record, without the
+// extension: <state>.<light|night>.<en|vi>[.landscape].
+std::string imageStem(const boards::StateDef& state, ui::Theme theme, ui::Lang lang);
+
+struct GalleryPaths {
+  // Where `dink-sim render` wrote: one folder per board.
+  std::string images;
+  // Where the pages go.
+  std::string out;
+  // The approved images, one folder per board; empty or absent for none.
+  std::string approved;
+};
+
+// Writes index.html and one page per board of the catalogue into `out`. The
+// pages name the images by relative path and nothing outside the disk. On
+// failure `failedPath` names what could not be read or written.
+bool writeGallery(const GalleryPaths& paths, std::string* failedPath);
+
+}  // namespace dink::sim

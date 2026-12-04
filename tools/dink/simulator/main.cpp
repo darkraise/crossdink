@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "BoardRunner.h"
+#include "Gallery.h"
 #include "Png.h"
 #include "catalogue/Catalogue.h"
 #include "dink/ui/Canvas.h"
@@ -42,6 +43,7 @@ constexpr char kUsage[] =
     "usage: dink-sim list\n"
     "       dink-sim render --out DIR [--board NAME] [--state NAME] [--theme light|night] [--lang en|vi]\n"
     "       dink-sim diff A.png B.png [--out D.png]\n"
+    "       dink-sim gallery --images DIR --out DIR [--approved DIR]\n"
     "       dink-sim font-options\n";
 
 int usage() {
@@ -62,9 +64,6 @@ int unknown(const char* kind, const std::string& name, const std::vector<std::st
   std::fprintf(stderr, "dink-sim: unknown %s '%s'; valid: %s\n", kind, name.c_str(), joined(valid).c_str());
   return kExitUsage;
 }
-
-const char* themeName(Theme theme) { return theme == Theme::Night ? "night" : "light"; }
-const char* langName(Lang lang) { return lang == Lang::Vi ? "vi" : "en"; }
 
 int list() {
   uint16_t count = 0;
@@ -92,26 +91,34 @@ struct RenderArgs {
   std::string lang;
 };
 
-bool parseRenderArgs(int argc, char** argv, RenderArgs* args) {
-  const struct {
-    const char* flag;
-    std::string* into;
-  } flags[] = {{"--out", &args->out},
-               {"--board", &args->board},
-               {"--state", &args->state},
-               {"--theme", &args->theme},
-               {"--lang", &args->lang}};
+struct Flag {
+  const char* name;
+  std::string* into;
+};
+
+// Every argument after the command is a flag of `flags` followed by its value.
+bool parseFlags(int argc, char** argv, const std::vector<Flag>& flags) {
   for (int i = 2; i < argc; i += 2) {
     if (i + 1 >= argc) return false;
     bool known = false;
-    for (const auto& flag : flags) {
-      if (std::strcmp(argv[i], flag.flag) != 0) continue;
+    for (const Flag& flag : flags) {
+      if (std::strcmp(argv[i], flag.name) != 0) continue;
       *flag.into = argv[i + 1];
       known = true;
     }
     if (!known) return false;
   }
-  return !args->out.empty();
+  return true;
+}
+
+bool parseRenderArgs(int argc, char** argv, RenderArgs* args) {
+  const bool parsed = parseFlags(argc, argv,
+                                 {{"--out", &args->out},
+                                  {"--board", &args->board},
+                                  {"--state", &args->state},
+                                  {"--theme", &args->theme},
+                                  {"--lang", &args->lang}});
+  return parsed && !args->out.empty();
 }
 
 struct Job {
@@ -183,8 +190,7 @@ int render(int argc, char** argv) {
       for (const Lang lang : langs) {
         const dink::sim::RenderResult result =
             dink::sim::render(*job.board, *job.state, theme, lang, job.state->landscape);
-        std::string stem = folder + "/" + job.state->name + "." + themeName(theme) + "." + langName(lang);
-        if (job.state->landscape) stem += ".landscape";
+        const std::string stem = folder + "/" + dink::sim::imageStem(*job.state, theme, lang);
         // Every state is laid out in Vietnamese, so its record is always
         // written; the image only where the state has one.
         const bool hasImage = lang == Lang::En || dink::boards::hasVietnameseImage(*job.state);
@@ -197,6 +203,20 @@ int render(int argc, char** argv) {
     }
   }
   return kExitOk;
+}
+
+int gallery(int argc, char** argv) {
+  dink::sim::GalleryPaths paths;
+  if (!parseFlags(argc, argv, {{"--images", &paths.images}, {"--out", &paths.out}, {"--approved", &paths.approved}}) ||
+      paths.images.empty() || paths.out.empty()) {
+    return usage();
+  }
+  if (!std::filesystem::is_directory(paths.images)) {
+    std::fprintf(stderr, "dink-sim: cannot read images %s\n", paths.images.c_str());
+    return kExitUsage;
+  }
+  std::string failed;
+  return dink::sim::writeGallery(paths, &failed) ? kExitOk : cannotWrite(failed);
 }
 
 constexpr uint8_t kDarkest = 15;
@@ -276,6 +296,7 @@ int main(int argc, char** argv) {
   if (command == "list") return list();
   if (command == "render") return render(argc, argv);
   if (command == "diff") return diff(argc, argv);
+  if (command == "gallery") return gallery(argc, argv);
   if (command == "font-options") return fontOptions();
   return usage();
 }

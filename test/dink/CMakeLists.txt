@@ -50,6 +50,7 @@ dink_test(dink_runner_test RunnerTest.cpp)
 dink_test(dink_board_rules_test BoardRulesTest.cpp)
 dink_test(dink_dataset_test DatasetTest.cpp)
 dink_test(dink_components_test ComponentsTest.cpp)
+dink_test(dink_gallery_test GalleryTest.cpp)
 
 # The runner's tests start the simulator and the font option script.
 add_dependencies(dink_runner_test dink-sim)
@@ -57,6 +58,8 @@ target_compile_definitions(dink_runner_test PRIVATE
   "DINK_SIM_PATH=\"$<TARGET_FILE:dink-sim>\""
   "DINK_PYTHON_PATH=\"${Python3_EXECUTABLE}\""
 )
+add_dependencies(dink_gallery_test dink-sim)
+target_compile_definitions(dink_gallery_test PRIVATE "DINK_SIM_PATH=\"$<TARGET_FILE:dink-sim>\"")
 
 add_test(
   NAME dink-source-rules

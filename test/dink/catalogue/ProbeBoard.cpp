@@ -7,8 +7,8 @@
 #include "dink/ui/Layout.h"
 
 // The board the runner and the board rules are tested on: one target that
-// shows focus and a press, an image and a line of reading text, and two
-// states the rules must reject.
+// shows focus and a press, an image and a line of reading text, a state the
+// gallery labels as stand-in text, and two states the rules must reject.
 
 namespace dink::boards {
 
@@ -112,6 +112,7 @@ constexpr StateDef kStates[] = {
     {"focus", "-", kPopulated, 0, false, kFocusScript, 1, drawProbe},
     {"pressed", "-", kPopulated, 0, false, kPressScript, 1, drawProbe},
     {"landscape", "-", kPopulated, 0, true, nullptr, 0, drawProbe},
+    {"stand-in", "-", kPopulated, kStandInText, false, nullptr, 0, drawProbe},
     {"too-small", "-", kEmpty, kNegativeFixture, false, nullptr, 0, drawTooSmall},
     {"truncated", "-", kEmpty, kNegativeFixture, false, nullptr, 0, drawTruncated},
 };
