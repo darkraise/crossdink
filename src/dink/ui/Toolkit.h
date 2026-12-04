@@ -9,9 +9,17 @@
 #include <FreeInkUIDisplayTarget.h>
 #include <FtFont.h>
 
+#include "DinkTokens.h"
+
 namespace dink {
 
 namespace fui = freeink::ui;
 namespace ffont = freeink::font;
+
+namespace ui {
+
+using UiFrame = fui::Frame<tokens::kMaxInteractions>;
+
+}  // namespace ui
 
 }  // namespace dink

@@ -38,6 +38,20 @@ endfunction()
 
 dink_test(dink_chain_test ChainTest.cpp)
 dink_test(dink_png_test PngTest.cpp)
+dink_test(dink_tokens_test TokensTest.cpp)
+
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+add_test(
+  NAME dink-source-rules
+  COMMAND ${Python3_EXECUTABLE} test/dink/lint/source_rules.py --root ${DINK_REPO_ROOT}
+  WORKING_DIRECTORY ${DINK_REPO_ROOT}
+)
+add_test(
+  NAME dink-source-rules-unit
+  COMMAND ${Python3_EXECUTABLE} -m unittest discover -s test/dink/lint -p "test_*.py"
+  WORKING_DIRECTORY ${DINK_REPO_ROOT}
+)
+set_tests_properties(dink-source-rules dink-source-rules-unit PROPERTIES TIMEOUT 300)
 
 # The host build takes its font options from platformio.ini; this asks
 # PlatformIO what the firmware environment really builds with.
