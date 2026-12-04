@@ -16,13 +16,15 @@ namespace dink::sim {
 
 namespace {
 
-// One set for each strong face a look names, read once.
-const LoadedFonts* loadedFonts(std::string* missingPath, const char* strongFile = kSansStrongFile) {
+// One set for each pair of sans files a look names, read once.
+const LoadedFonts* loadedFonts(std::string* missingPath, const ui::Look* look = nullptr) {
+  const char* sansFile = look != nullptr ? look->sansFile : kSansFile;
+  const char* strongFile = look != nullptr ? look->strongFile : kSansStrongFile;
   static std::map<std::string, std::unique_ptr<LoadedFonts>> sets;
-  std::unique_ptr<LoadedFonts>& set = sets[strongFile];
+  std::unique_ptr<LoadedFonts>& set = sets[std::string(sansFile) + "|" + strongFile];
   if (set == nullptr) {
     auto fonts = std::make_unique<LoadedFonts>();
-    if (!loadFonts(fontDir(), fonts.get(), missingPath, strongFile)) return nullptr;
+    if (!loadFonts(fontDir(), fonts.get(), missingPath, strongFile, sansFile)) return nullptr;
     set = std::move(fonts);
   }
   return set.get();
@@ -68,8 +70,14 @@ struct Pass {
 // One frame of the state: drawn, then its input routed.
 bool drawFrame(const Pass& pass, const boards::StateDef& state, const fui::InputSnapshot& input, ui::Record* record,
                std::vector<RaisedAction>* actions) {
+  ui::FontSet set = pass.fonts.set();
+  if (pass.look != nullptr) {
+    set.sansWeight = pass.look->sansWeight;
+    set.strongWeight = pass.look->strongWeight;
+    set.smooth = pass.look->smooth;
+  }
   ui::FontBindings bindings;
-  if (!ui::bindFonts(pass.frames.target(), pass.fonts.set(), &bindings)) return false;
+  if (!ui::bindFonts(pass.frames.target(), set, &bindings)) return false;
   ui::CanvasInit init{};
   init.display = &pass.frames.target();
   init.orientation = pass.orientation;
@@ -101,7 +109,7 @@ RenderResult render(const boards::BoardDef&, const boards::StateDef& state, ui::
                     bool landscape) {
   RenderResult result;
   const ui::Look* look = boards::stateLook(state);
-  const LoadedFonts* fonts = loadedFonts(nullptr, look != nullptr ? look->strongFile : kSansStrongFile);
+  const LoadedFonts* fonts = loadedFonts(nullptr, look);
   if (fonts == nullptr) return result;
 
   const fui::Orientation orientation =

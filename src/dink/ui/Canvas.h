@@ -4,6 +4,7 @@
 
 #include "Fonts.h"
 #include "Record.h"
+#include "Smooth.h"
 #include "Toolkit.h"
 
 namespace dink::ui {
@@ -77,6 +78,7 @@ class Canvas {
 
  private:
   fui::DisplayTarget& display_;
+  SmoothTarget smooth_;
   fui::InvertedDrawTarget inverted_;
   fui::Orientation orientation_;
   Theme theme_;

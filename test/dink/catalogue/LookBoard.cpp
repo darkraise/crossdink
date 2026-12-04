@@ -9,7 +9,8 @@
 #include "dink/ui/DinkTokens.h"
 #include "dink/ui/Looks.h"
 
-// The look round: Home in three looks, for the owner to pick from. This board
+// The look round: Home in three looks and the one the owner asked for at the
+// gate, to pick from. This board
 // goes when the pick is written into the tokens.
 
 namespace dink::boards {
@@ -60,12 +61,15 @@ constexpr StateDef kStates[] = {
     {"framed-worst-case", kContract, kWorstCase, 0, false, nullptr, 0, drawWorstCase},
     {"bold-populated", kContract, kPopulated, 0, false, nullptr, 0, drawPopulated},
     {"bold-worst-case", kContract, kWorstCase, 0, false, nullptr, 0, drawWorstCase},
+    {"rounded-populated", kContract, kPopulated, 0, false, nullptr, 0, drawPopulated},
+    {"rounded-worst-case", kContract, kWorstCase, 0, false, nullptr, 0, drawWorstCase},
 };
 
 constexpr size_t kStateCount = sizeof(kStates) / sizeof(kStates[0]);
 
-constexpr const ui::Look* kLooks[kStateCount] = {&ui::kQuietLook,  &ui::kQuietLook, &ui::kFramedLook,
-                                                 &ui::kFramedLook, &ui::kBoldLook,  &ui::kBoldLook};
+constexpr const ui::Look* kLooks[kStateCount] = {&ui::kQuietLook,   &ui::kQuietLook,  &ui::kFramedLook,
+                                                 &ui::kFramedLook,  &ui::kBoldLook,   &ui::kBoldLook,
+                                                 &ui::kRoundedLook, &ui::kRoundedLook};
 
 constexpr BoardDef kLook{"look", "The look round", kStates, kStateCount, nullptr, 0};
 

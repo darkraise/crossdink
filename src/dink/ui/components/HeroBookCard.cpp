@@ -42,6 +42,7 @@ void progressRow(Canvas& canvas, UiFrame& frame, fui::Rect row, const HeroBookCa
   bar.fill = paint(tone);
   bar.border = paint(tone);
   bar.borderWidth = static_cast<uint8_t>(tokens::kHairline);
+  if (canvas.look().roundProgress) bar.radius = static_cast<uint8_t>(tokens::kProgressHeight / 2);
   fui::progressBar(frame,
                    fui::Rect{row.x, static_cast<int16_t>(row.y + (row.height - tokens::kProgressHeight) / 2), barWidth,
                              tokens::kProgressHeight},

@@ -12,6 +12,7 @@ namespace {
 constexpr uint8_t kSolid = 255;
 constexpr uint8_t kClear = 0;
 constexpr uint8_t kSizesPerWeight = 4;
+constexpr uint16_t kRegularWeight = 400;
 constexpr uint16_t kChromeSizes[kSizesPerWeight] = {tokens::kTextCaption, tokens::kTextBody, tokens::kTextTitle,
                                                     tokens::kTextHeading};
 
@@ -51,8 +52,8 @@ ffont::FtFont::HintingMode hintingMode(tokens::Hinting hinting) {
   return ffont::FtFont::HintingMode::Default;
 }
 
-bool initFace(ffont::FtFont& face, FontBytes bytes, bool chrome) {
-  if (bytes.data == nullptr || !face.init(bytes.data, bytes.size, tokens::kTextBody)) return false;
+bool initFace(ffont::FtFont& face, FontBytes bytes, bool chrome, uint16_t weight = kRegularWeight) {
+  if (bytes.data == nullptr || !face.init(bytes.data, bytes.size, tokens::kTextBody, weight)) return false;
   if (!chrome) return true;
   ffont::FtFont::RenderOptions options;
   options.hinting = hintingMode(tokens::kChromeHinting);
@@ -125,6 +126,11 @@ struct FontBindings::Faces {
   FamilyGlyphSource regular{sansCut, serifCut};
   FamilyGlyphSource strong{strongCut, serifCut};
   FamilyGlyphSource reading{serifGray, sansGray};
+  CoverageGlyphSource strongGray{sansStrong};
+  CoverageGlyphSource serifChromeGray{serifChrome};
+  FamilyGlyphSource regularSmooth{sansGray, serifChromeGray};
+  FamilyGlyphSource strongSmooth{strongGray, serifChromeGray};
+  bool smooth = false;
 };
 
 FontBindings::FontBindings() = default;
@@ -136,14 +142,18 @@ void bindChromeRole(fui::DisplayTarget& display, FontBindings::Faces& faces, uin
   const bool isStrong = role >= kSizesPerWeight;
   ffont::FtFont& face = isStrong ? faces.sansStrong : faces.sans;
   const uint16_t size = kChromeSizes[role % kSizesPerWeight];
-  display.setFont(role, isStrong ? faces.strong : faces.regular, size, face.lineHeight(size), face.ascent(size));
+  fui::RuntimeGlyphSource& cut = isStrong ? faces.strong : faces.regular;
+  fui::RuntimeGlyphSource& gray = isStrong ? faces.strongSmooth : faces.regularSmooth;
+  display.setFont(role, faces.smooth ? gray : cut, size, face.lineHeight(size), face.ascent(size));
 }
 
 }  // namespace
 
 bool bindFonts(fui::DisplayTarget& display, const FontSet& fonts, FontBindings* out) {
   auto faces = std::make_unique<FontBindings::Faces>();
-  if (!initFace(faces->sans, fonts.sans, true) || !initFace(faces->sansStrong, fonts.sansStrong, true) ||
+  faces->smooth = fonts.smooth;
+  if (!initFace(faces->sans, fonts.sans, true, fonts.sansWeight) ||
+      !initFace(faces->sansStrong, fonts.sansStrong, true, fonts.strongWeight) ||
       !initFace(faces->serifChrome, fonts.serif, true) || !initFace(faces->serifReading, fonts.serif, false)) {
     return false;
   }

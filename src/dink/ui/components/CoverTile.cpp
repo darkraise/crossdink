@@ -49,7 +49,7 @@ void coverTile(Canvas& canvas, UiFrame& frame, fui::Rect rect, const CoverTilePr
 
   // Both marks sit outside the cover and its outline: an image is never drawn
   // over.
-  const fui::Rect framed = coverFrame(canvas, cover);
+  const fui::Rect framed = canvas.look().tileFrame ? coverFrame(canvas, cover) : cover;
   const int16_t reach = static_cast<int16_t>(tokens::kFocusRingGap + tokens::kFocusRingWidth);
   if (fui::hasState(state, fui::StateActive)) {
     canvas.target().stroke(inset(framed, static_cast<int16_t>(-reach)), paint(Tone::Ink), static_cast<uint8_t>(reach));
@@ -73,7 +73,8 @@ void coverTile(Canvas& canvas, UiFrame& frame, fui::Rect rect, const CoverTilePr
 int16_t coverTileHeight(Canvas& canvas, bool withCaption) {
   const int16_t cover = static_cast<int16_t>(tokens::kCoverTileHeight);
   if (!withCaption) return cover;
-  return static_cast<int16_t>(cover + frameReach(canvas) + tokens::kFocusRingGap + tokens::kFocusRingWidth +
+  const int16_t frame = canvas.look().tileFrame ? frameReach(canvas) : int16_t{0};
+  return static_cast<int16_t>(cover + frame + tokens::kFocusRingGap + tokens::kFocusRingWidth +
                               lineHeight(canvas, FontRole::Caption));
 }
 

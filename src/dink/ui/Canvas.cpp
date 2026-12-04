@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <string>
 
+#include "GrayFrame.h"
 #include "Looks.h"
 
 namespace dink::ui {
@@ -11,8 +12,8 @@ namespace {
 
 constexpr uint8_t kBayerSide = 4;
 constexpr uint8_t kBayer[kBayerSide][kBayerSide] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-constexpr uint8_t kLevelMask = 0x0F;
-constexpr uint8_t kNibbleBits = 4;
+constexpr uint8_t kLevelMask = GrayFrame::kLevelMask;
+constexpr uint8_t kNibbleBits = GrayFrame::kNibbleBits;
 
 // Level 0 is never ink and level 15 always is; each level between inks its
 // share of the 16 cells.
@@ -27,42 +28,12 @@ uint8_t levelAt(const GrayImage& image, uint16_t x, uint16_t y) {
   return (x % 2 == 0) ? static_cast<uint8_t>(byte >> kNibbleBits) : static_cast<uint8_t>(byte & kLevelMask);
 }
 
-#if FREEINK_UI_GRAY16
-// The rotation DisplayTarget applies when it plots a logical pixel.
-void writeLevel(uint8_t* gray4, fui::Orientation orientation, int16_t logicalWidth, int16_t logicalHeight, int16_t x,
-                int16_t y, uint8_t level) {
-  const bool portrait = orientation == fui::Orientation::Portrait || orientation == fui::Orientation::PortraitInverted;
-  const int panelWidth = portrait ? logicalHeight : logicalWidth;
-  const int panelHeight = portrait ? logicalWidth : logicalHeight;
-  int panelX = x;
-  int panelY = y;
-  switch (orientation) {
-    case fui::Orientation::Portrait:
-      panelX = y;
-      panelY = panelHeight - 1 - x;
-      break;
-    case fui::Orientation::PortraitInverted:
-      panelX = panelWidth - 1 - y;
-      panelY = x;
-      break;
-    case fui::Orientation::LandscapeClockwise:
-      panelX = panelWidth - 1 - x;
-      panelY = panelHeight - 1 - y;
-      break;
-    case fui::Orientation::LandscapeCounterClockwise:
-      break;
-  }
-  uint8_t& byte = gray4[static_cast<size_t>(panelY) * (panelWidth / 2) + static_cast<size_t>(panelX / 2)];
-  const uint8_t shift = (panelX % 2 == 0) ? kNibbleBits : 0;
-  byte = static_cast<uint8_t>((byte & ~(kLevelMask << shift)) | (level << shift));
-}
-#endif
-
 }  // namespace
 
 Canvas::Canvas(const CanvasInit& init)
     : display_(*init.display),
-      inverted_(*init.display),
+      smooth_(*init.display, init.orientation, init.gray4, init.look != nullptr && init.look->smooth),
+      inverted_(smooth_),
       orientation_(init.orientation),
       theme_(init.theme),
       lang_(init.lang),
@@ -77,7 +48,7 @@ Canvas::Canvas(const CanvasInit& init)
 
 fui::DrawTarget& Canvas::target() {
   if (theme_ == Theme::Night) return inverted_;
-  return display_;
+  return smooth_;
 }
 
 void Canvas::image(fui::Rect rect, const GrayImage& image) {
@@ -95,7 +66,7 @@ void Canvas::image(fui::Rect rect, const GrayImage& image) {
       display_.fill(fui::Rect{x, y, 1, 1}, fui::Paint::solid(dot));
 #if FREEINK_UI_GRAY16
       // After the dot: the display target writes its own level for it.
-      if (gray4_ != nullptr) writeLevel(gray4_, orientation_, screenWidth, screenHeight, x, y, level);
+      if (gray4_ != nullptr) GrayFrame{gray4_, orientation_, screenWidth, screenHeight}.setLevel(x, y, level);
 #endif
     }
   }

@@ -9,6 +9,7 @@
 #include "BoardRunner.h"
 #include "catalogue/Catalogue.h"
 #include "dink/ui/DinkTokens.h"
+#include "dink/ui/Looks.h"
 #include "dink/ui/Record.h"
 #include "support/Boards.h"
 
@@ -111,8 +112,13 @@ TEST(BoardRules, ChromeIsOneBit) {
     const RenderResult night = dink::sim::render(board, state, Theme::Night, Lang::En, state.landscape);
     ASSERT_FALSE(light.image.levels.empty()) << name;
     ASSERT_EQ(light.image.levels.size(), night.image.levels.size()) << name;
-    EXPECT_EQ(grayChromePixels(light), 0u) << name << " light";
-    EXPECT_EQ(grayChromePixels(night), 0u) << name << " night";
+    // The look round shows one look with smoothed chrome for the owner to
+    // rule on; until then it is the one exception.
+    const dink::ui::Look* look = dink::boards::stateLook(state);
+    if (look == nullptr || !look->smooth) {
+      EXPECT_EQ(grayChromePixels(light), 0u) << name << " light";
+      EXPECT_EQ(grayChromePixels(night), 0u) << name << " night";
+    }
     EXPECT_EQ(imagePixelsThatDiffer(light, night), 0u) << name;
     ++swept;
   });

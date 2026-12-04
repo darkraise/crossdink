@@ -19,8 +19,14 @@ enum class TabMark : uint8_t { Pill, Underline, Block };
 enum class HeroLayout : uint8_t { Beside, CoverLed };
 
 struct Look {
-  // The file of the strong sans face in the bundled font folder.
+  // The files of the two sans faces in the bundled font folder, and the
+  // weight each is drawn at where the file holds every weight.
+  const char* sansFile = "BeVietnamPro-Regular.ttf";
   const char* strongFile = "BeVietnamPro-SemiBold.ttf";
+  uint16_t sansWeight = 400;
+  uint16_t strongWeight = 600;
+  // Chrome text and the corners of boxes keep the coverage of their edges.
+  bool smooth = false;
 
   int16_t stroke = tokens::kStroke;
   uint8_t radius = tokens::kRadius;
@@ -34,11 +40,16 @@ struct Look {
   int16_t coverFrameWidth = 0;
   // The hero card carries that outline round the whole card.
   bool heroCard = false;
+  // A shelf tile carries it round its cover.
+  bool tileFrame = true;
+  bool roundProgress = false;
 
   // The ground of the status strip and the tab bar.
   Tone bars = Tone::Paper;
   TabMark tabMark = TabMark::Pill;
   int16_t tabUnderline = 0;
+  // The tabs stand in one outlined box instead of under a rule.
+  bool tabTrack = false;
 
   HeroLayout hero = HeroLayout::Beside;
   // The part of the large cover a cover-led hero shows.
@@ -86,8 +97,27 @@ constexpr Look boldLook() {
   return look;
 }
 
+// What the owner asked for at the look gate: rounded, flat, in the manner of
+// shadcn/ui, set in Bitter and smoothed.
+constexpr Look roundedLook() {
+  Look look;
+  look.sansFile = "Bitter-wght.ttf";
+  look.strongFile = "Bitter-wght.ttf";
+  look.smooth = true;
+  look.radius = 16;
+  look.coverFrameGap = 8;
+  look.coverFrameWidth = tokens::kStroke;
+  look.heroCard = true;
+  look.tileFrame = false;
+  look.roundProgress = true;
+  look.tabTrack = true;
+  look.heroGap = tokens::kSpace2;
+  return look;
+}
+
 inline constexpr Look kQuietLook = quietLook();
 inline constexpr Look kFramedLook = framedLook();
 inline constexpr Look kBoldLook = boldLook();
+inline constexpr Look kRoundedLook = roundedLook();
 
 }  // namespace dink::ui

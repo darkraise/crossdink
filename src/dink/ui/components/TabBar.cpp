@@ -18,7 +18,7 @@ void tabBar(Canvas& canvas, UiFrame& frame, fui::Rect rect, const TabBarProps& p
   const Tone ground = look.bars;
   if (ground == Tone::Ink) {
     canvas.target().fill(bleed(canvas, rect, Bleed::Down), paint(Tone::Ink));
-  } else {
+  } else if (!look.tabTrack) {
     rule(canvas, fui::Rect{rect.x, rect.y, rect.width, look.tabRule});
   }
   const bool underlined = look.tabMark == TabMark::Underline;
@@ -28,7 +28,13 @@ void tabBar(Canvas& canvas, UiFrame& frame, fui::Rect rect, const TabBarProps& p
   // The tabs are drawn touching; their hit areas keep the gap between them.
   const int16_t hitInset = tokens::kTargetGap / 2;
   // The focus ring has to stay on the screen, so the pill leaves room for it.
-  const int16_t pillInset = static_cast<int16_t>(tokens::kFocusRingGap + tokens::kFocusRingWidth);
+  // Inside a track it also stays clear of the track's outline.
+  const int16_t ringReach = static_cast<int16_t>(tokens::kFocusRingGap + tokens::kFocusRingWidth);
+  const int16_t pillInset = static_cast<int16_t>(look.tabTrack ? ringReach + tokens::kFocusRingGap : ringReach);
+  if (look.tabTrack) {
+    canvas.target().stroke(rect, paint(other(ground)), static_cast<uint8_t>(look.stroke),
+                           cornerAround(canvas, pillInset));
+  }
 
   for (uint8_t i = 0; i < tokens::kTabCount; ++i) {
     const fui::Rect slot = slots[i];

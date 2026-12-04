@@ -87,6 +87,13 @@ struct FontSet {
   FontBytes sans;
   FontBytes sansStrong;
   FontBytes serif;
+  // The design weight of each sans face, for a file that holds every weight;
+  // a file of one weight ignores it.
+  uint16_t sansWeight = 400;
+  uint16_t strongWeight = 600;
+  // Chrome text keeps the coverage of its edges instead of being cut to
+  // solid ink.
+  bool smooth = false;
 };
 
 // The faces behind the font roles and the toolkit slot each role draws from.
