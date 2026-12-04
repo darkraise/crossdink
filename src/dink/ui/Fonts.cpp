@@ -1,6 +1,9 @@
 #include "Fonts.h"
 
 #include <cstddef>
+#include <utility>
+
+#include "DinkTokens.h"
 
 namespace dink::ui {
 
@@ -8,6 +11,9 @@ namespace {
 
 constexpr uint8_t kSolid = 255;
 constexpr uint8_t kClear = 0;
+constexpr uint8_t kSizesPerWeight = 4;
+constexpr uint16_t kChromeSizes[kSizesPerWeight] = {tokens::kTextCaption, tokens::kTextBody, tokens::kTextTitle,
+                                                    tokens::kTextHeading};
 
 bool rasterize(ffont::RasterFont& font, uint32_t codepoint, uint16_t pixelSize, fui::RuntimeGlyphSource::Glyph* out) {
   if (!font.hasGlyph(codepoint)) return false;
@@ -24,6 +30,28 @@ bool rasterize(ffont::RasterFont& font, uint32_t codepoint, uint16_t pixelSize, 
 
 int16_t advanceOf(ffont::RasterFont& font, uint32_t codepoint, uint16_t pixelSize) {
   return font.hasGlyph(codepoint) ? font.advance(codepoint, pixelSize, ffont::StyleNone) : int16_t{0};
+}
+
+int16_t boxAdvance(uint16_t pixelSize) { return static_cast<int16_t>(pixelSize / 2); }
+
+ffont::FtFont::HintingMode hintingMode(tokens::Hinting hinting) {
+  switch (hinting) {
+    case tokens::Hinting::None:
+      return ffont::FtFont::HintingMode::None;
+    case tokens::Hinting::Light:
+      return ffont::FtFont::HintingMode::Light;
+    case tokens::Hinting::Auto:
+      return ffont::FtFont::HintingMode::Auto;
+  }
+  return ffont::FtFont::HintingMode::Default;
+}
+
+bool initFace(ffont::FtFont& face, FontBytes bytes, bool chrome) {
+  if (bytes.data == nullptr || !face.init(bytes.data, bytes.size, tokens::kTextBody)) return false;
+  if (!chrome) return true;
+  ffont::FtFont::RenderOptions options;
+  options.hinting = hintingMode(tokens::kChromeHinting);
+  return face.setRenderOptions(options);
 }
 
 }  // namespace
@@ -47,6 +75,101 @@ bool CoverageGlyphSource::glyph(uint32_t codepoint, uint16_t pixelSize, Glyph* o
 
 int16_t CoverageGlyphSource::advance(uint32_t codepoint, uint16_t pixelSize) {
   return advanceOf(font_, codepoint, pixelSize);
+}
+
+bool FamilyGlyphSource::glyph(uint32_t codepoint, uint16_t pixelSize, Glyph* out) {
+  if (first_.covers(codepoint)) return first_.glyph(codepoint, pixelSize, out);
+  if (second_.covers(codepoint)) return second_.glyph(codepoint, pixelSize, out);
+
+  const uint16_t width = static_cast<uint16_t>(boxAdvance(pixelSize));
+  const uint16_t height = static_cast<uint16_t>(pixelSize * 2 / 3);
+  const uint16_t stroke = static_cast<uint16_t>(tokens::kStroke);
+  if (width <= 2 * stroke || height <= 2 * stroke) return false;
+  box_.assign(static_cast<size_t>(width) * height, kClear);
+  for (uint16_t y = 0; y < height; ++y) {
+    for (uint16_t x = 0; x < width; ++x) {
+      const bool edge = x < stroke || y < stroke || x >= width - stroke || y >= height - stroke;
+      if (edge) box_[static_cast<size_t>(y) * width + x] = kSolid;
+    }
+  }
+  out->coverage = box_.data();
+  out->width = width;
+  out->height = height;
+  out->xoff = 0;
+  out->yoff = static_cast<int16_t>(-static_cast<int16_t>(height));
+  out->advance = static_cast<int16_t>(width);
+  return true;
+}
+
+int16_t FamilyGlyphSource::advance(uint32_t codepoint, uint16_t pixelSize) {
+  if (first_.covers(codepoint)) return first_.advance(codepoint, pixelSize);
+  if (second_.covers(codepoint)) return second_.advance(codepoint, pixelSize);
+  return boxAdvance(pixelSize);
+}
+
+struct FontBindings::Faces {
+  ffont::FtFont sans;
+  ffont::FtFont sansStrong;
+  ffont::FtFont serifChrome;
+  ffont::FtFont serifReading;
+  ThresholdGlyphSource sansCut{sans, tokens::kGlyphThreshold};
+  ThresholdGlyphSource strongCut{sansStrong, tokens::kGlyphThreshold};
+  ThresholdGlyphSource serifCut{serifChrome, tokens::kGlyphThreshold};
+  CoverageGlyphSource serifGray{serifReading};
+  CoverageGlyphSource sansGray{sans};
+  FamilyGlyphSource regular{sansCut, serifCut};
+  FamilyGlyphSource strong{strongCut, serifCut};
+  FamilyGlyphSource reading{serifGray, sansGray};
+};
+
+FontBindings::FontBindings() = default;
+FontBindings::~FontBindings() = default;
+
+namespace {
+
+void bindChromeRole(fui::DisplayTarget& display, FontBindings::Faces& faces, uint8_t role) {
+  const bool isStrong = role >= kSizesPerWeight;
+  ffont::FtFont& face = isStrong ? faces.sansStrong : faces.sans;
+  const uint16_t size = kChromeSizes[role % kSizesPerWeight];
+  display.setFont(role, isStrong ? faces.strong : faces.regular, size, face.lineHeight(size), face.ascent(size));
+}
+
+}  // namespace
+
+bool bindFonts(fui::DisplayTarget& display, const FontSet& fonts, FontBindings* out) {
+  auto faces = std::make_unique<FontBindings::Faces>();
+  if (!initFace(faces->sans, fonts.sans, true) || !initFace(faces->sansStrong, fonts.sansStrong, true) ||
+      !initFace(faces->serifChrome, fonts.serif, true) || !initFace(faces->serifReading, fonts.serif, false)) {
+    return false;
+  }
+  for (uint8_t role = 0; role < kChromeRoleCount; ++role) {
+    bindChromeRole(display, *faces, role);
+    out->chrome[role] = role;
+  }
+  out->readingSlot = static_cast<fui::FontId>(kChromeRoleCount - 1);
+  out->serif = fonts.serif;
+  out->faces = std::move(faces);
+  return true;
+}
+
+fui::FontId fontId(const FontBindings& bindings, FontRole role) {
+  return role == FontRole::Reading ? bindings.readingSlot : bindings.chrome[static_cast<uint8_t>(role)];
+}
+
+uint16_t pixelSize(FontRole role) {
+  return role == FontRole::Reading ? tokens::kReaderTextDefault
+                                   : kChromeSizes[static_cast<uint8_t>(role) % kSizesPerWeight];
+}
+
+int16_t lendReadingFont(fui::DisplayTarget& display, const FontBindings& bindings, uint16_t sizePx) {
+  FontBindings::Faces& faces = *bindings.faces;
+  const int16_t ascent = faces.serifReading.ascent(sizePx);
+  display.setFont(bindings.readingSlot, faces.reading, sizePx, faces.serifReading.lineHeight(sizePx), ascent);
+  return ascent;
+}
+
+void restoreChromeFont(fui::DisplayTarget& display, const FontBindings& bindings) {
+  bindChromeRole(display, *bindings.faces, static_cast<uint8_t>(bindings.readingSlot));
 }
 
 }  // namespace dink::ui
