@@ -68,17 +68,24 @@ void toggle(UiFrame& frame, fui::Rect content, bool checked, Tone tone, Tone gro
 
 // Draws the chevron and the value at the right end of `content` and returns
 // the width they took.
-int16_t valueAndChevron(Canvas& canvas, fui::Rect content, const char* valueText, Tone tone) {
+int16_t valueAndChevron(Canvas& canvas, fui::Rect content, const SettingRowProps& props, Tone tone) {
+  const char* valueText = props.valueText;
   icon(canvas,
        fui::Rect{static_cast<int16_t>(content.right() - tokens::kIconSize), content.y, tokens::kIconSize,
                  content.height},
        IconId::ChevronRight, tone);
   int16_t taken = tokens::kIconSize;
   if (valueText == nullptr) return taken;
-  // The value has at most half the row: the label is never the one cut.
+  // The value has at most half the row, and no more than the label leaves:
+  // the label is never the one cut.
   const int16_t asked = textWidth(canvas, valueText, FontRole::Body);
-  const int16_t most = static_cast<int16_t>((content.width - taken) / 2);
+  const int16_t half = static_cast<int16_t>((content.width - taken) / 2);
+  const int16_t named =
+      props.label == StringId::Count ? 0 : textWidth(canvas, tr(props.label, canvas.lang()), FontRole::Body);
+  const int16_t left = static_cast<int16_t>(content.width - taken - tokens::kSpace1 - tokens::kSpace2 - named);
+  const int16_t most = half < left ? half : left;
   const int16_t width = asked < most ? asked : most;
+  if (width <= 0) return taken;
   labelText(canvas,
             fui::Rect{static_cast<int16_t>(content.right() - taken - tokens::kSpace1 - width), content.y, width,
                       content.height},
@@ -121,7 +128,7 @@ void settingRow(Canvas& canvas, UiFrame& frame, fui::Rect rect, const SettingRow
       taken = tokens::kToggleWidth;
       break;
     case SettingKind::Value:
-      taken = valueAndChevron(canvas, content, props.valueText, tone);
+      taken = valueAndChevron(canvas, content, props, tone);
       break;
   }
   content.width = static_cast<int16_t>(content.width - taken - tokens::kSpace2);
