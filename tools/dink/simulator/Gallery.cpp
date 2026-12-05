@@ -2,13 +2,17 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <string>
 #include <system_error>
+#include <vector>
 
 #include "Frames.h"
 #include "Png.h"
+#include "dink/ui/Strings.h"
 
 namespace dink::sim {
 
@@ -68,6 +72,8 @@ img { display: block; outline: 1px solid #8f8a7b; image-rendering: pixelated; }
 body.half img { height: auto; image-rendering: auto; }
 ul { margin: 0; padding: 24px 24px 24px 48px; }
 li { margin-bottom: 8px; }
+table { margin: 24px; border-collapse: collapse; font-size: 14px; }
+th, td { padding: 6px 10px; border: 1px solid #8f8a7b; text-align: left; vertical-align: top; }
 )css";
 
 constexpr char kScript[] = R"js(
@@ -281,6 +287,176 @@ int writeBoard(const GalleryPaths& paths, const BoardDef& board, std::string* fa
   return save(fs::path(paths.out) / (std::string(board.name) + ".html"), page, failedPath) ? changed : -1;
 }
 
+constexpr size_t kUnicodeEscapeDigits = 4;
+constexpr int kHexBase = 16;
+
+std::string stateLink(const BoardDef& board, const StateDef& state, const std::string& text) {
+  return "<a href=\"" + escaped(board.name) + ".html#" + escaped(state.name) + "\">" + escaped(text) + "</a>";
+}
+
+// The nine states of the product catalogue. Three have no bit of their own
+// and are answered by a global note; offline has both.
+struct MatrixColumn {
+  const char* name;
+  uint8_t bit;
+  int8_t globalNote;
+};
+
+constexpr MatrixColumn kMatrixColumns[] = {
+    {"loading", boards::kLoading, -1},
+    {"empty", boards::kEmpty, -1},
+    {"populated", boards::kPopulated, -1},
+    {"worst case", boards::kWorstCase, -1},
+    {"error", boards::kError, -1},
+    {"offline", boards::kOffline, 0},
+    {"low battery", 0, 2},
+    {"no SD card", 0, 1},
+    {"indexing", boards::kIndexing, -1},
+};
+
+// Why the board has no state for the cell, as its note gives it.
+std::string noteText(const BoardDef& board, uint8_t bit) {
+  for (uint8_t n = 0; n < board.noteCount; ++n) {
+    const boards::MatrixNote& note = board.notes[n];
+    if (note.state != bit) continue;
+    const std::string kind = note.deferred ? std::string("deferred to ") + note.epic : "none";
+    return escaped(kind + ": " + note.reason);
+  }
+  return "unanswered";
+}
+
+bool writeMatrix(const GalleryPaths& paths, std::string* failedPath) {
+  std::ostringstream page;
+  writeHead(page, "State matrix");
+  page << "<header>\n<a href=\"index.html\">All boards</a>\n<h1>State matrix</h1>\n</header>\n"
+       << "<table>\n<tr><th>Screen</th>";
+  for (const MatrixColumn& column : kMatrixColumns) page << "<th>" << column.name << "</th>";
+  page << "</tr>\n";
+  uint16_t count = 0;
+  const BoardDef* all = boards::catalogue(&count);
+  for (uint16_t b = 0; b < count; ++b) {
+    const BoardDef& board = all[b];
+    if (!boards::isScreenBoard(board)) continue;
+    page << "<tr id=\"" << escaped(board.name) << "\"><th><a href=\"" << escaped(board.name) << ".html\">"
+         << escaped(board.title) << "</a></th>";
+    for (const MatrixColumn& column : kMatrixColumns) {
+      std::string cell;
+      for (uint16_t s = 0; s < board.stateCount; ++s) {
+        if ((board.states[s].matrix & column.bit) == 0) continue;
+        if (!cell.empty()) cell += ", ";
+        cell += stateLink(board, board.states[s], board.states[s].name);
+      }
+      if (cell.empty()) {
+        cell = column.globalNote >= 0 ? escaped(boards::kGlobalNotes[column.globalNote].reason)
+                                      : noteText(board, column.bit);
+      }
+      page << "<td>" << cell << "</td>";
+    }
+    page << "</tr>\n";
+  }
+  page << "</table>\n</body>\n</html>\n";
+  return save(fs::path(paths.out) / "matrix.html", page, failedPath);
+}
+
+// The string a record gives in quotes from `at`, which is left after it.
+std::string quotedText(const std::string& json, size_t* at) {
+  std::string text;
+  size_t i = *at + 1;
+  for (; i < json.size() && json[i] != '"'; ++i) {
+    if (json[i] != '\\' || i + 1 >= json.size()) {
+      text += json[i];
+      continue;
+    }
+    const char escape = json[++i];
+    if (escape == 'n') {
+      text += '\n';
+    } else if (escape == 't') {
+      text += '\t';
+    } else if (escape == 'u' && i + kUnicodeEscapeDigits < json.size()) {
+      // A record escapes control characters only.
+      text += static_cast<char>(std::stoi(json.substr(i + 1, kUnicodeEscapeDigits), nullptr, kHexBase));
+      i += kUnicodeEscapeDigits;
+    } else {
+      text += escape;
+    }
+  }
+  *at = i + 1;
+  return text;
+}
+
+// Whether a label's own text is the table entry: word for word, or, for a
+// pattern, with anything where its %1 and %2 stand.
+bool drawnFrom(const std::string& drawn, const std::string& entry) {
+  static const std::string kFirst = "%1";
+  static const std::string kSecond = "%2";
+  const size_t first = entry.find(kFirst);
+  if (first == std::string::npos) return drawn == entry;
+  const size_t second = entry.rfind(kSecond);
+  const size_t last = second == std::string::npos || second < first ? entry.rfind(kFirst) : second;
+  const std::string before = entry.substr(0, first);
+  const std::string after = entry.substr(last + kFirst.size());
+  if (before.empty() && after.empty()) return false;
+  return drawn.size() >= before.size() + after.size() && drawn.compare(0, before.size(), before) == 0 &&
+         drawn.compare(drawn.size() - after.size(), after.size(), after) == 0;
+}
+
+// Marks the strings the record's labels name, and those of the table a label
+// gives as text of its own, as a notice does for copy that wraps.
+void markCopy(const std::string& json, const std::vector<std::string>& english, std::vector<bool>* used) {
+  static const std::string kId = "\"stringId\":";
+  static const std::string kText = ",\"text\":";
+  for (size_t at = json.find(kId); at != std::string::npos; at = json.find(kId, at)) {
+    at += kId.size();
+    const int id = std::atoi(json.c_str() + at);
+    size_t text = json.find(kText, at);
+    if (text == std::string::npos) return;
+    text += kText.size();
+    const std::string drawn = quotedText(json, &text);
+    at = text;
+    for (size_t s = 0; s < english.size(); ++s) {
+      if (id == static_cast<int>(s) || (id < 0 && drawnFrom(drawn, english[s]))) (*used)[s] = true;
+    }
+  }
+}
+
+bool writeCopy(const GalleryPaths& paths, std::string* failedPath) {
+  const size_t strings = static_cast<size_t>(ui::StringId::Count);
+  std::vector<std::string> english;
+  for (size_t s = 0; s < strings; ++s) english.push_back(ui::tr(static_cast<ui::StringId>(s), Lang::En));
+
+  std::vector<std::string> uses(strings);
+  uint16_t count = 0;
+  const BoardDef* all = boards::catalogue(&count);
+  for (uint16_t b = 0; b < count; ++b) {
+    for (uint16_t s = 0; s < all[b].stateCount; ++s) {
+      const StateDef& state = all[b].states[s];
+      std::string json;
+      // A state with no record on disk is listed under no string.
+      readBytes(fs::path(paths.images) / all[b].name / (imageStem(state, Theme::Light, Lang::En, false) + ".json"),
+                &json);
+      std::vector<bool> used(strings, false);
+      markCopy(json, english, &used);
+      for (size_t id = 0; id < strings; ++id) {
+        if (!used[id]) continue;
+        if (!uses[id].empty()) uses[id] += ", ";
+        uses[id] += stateLink(all[b], state, std::string(all[b].name) + "/" + state.name);
+      }
+    }
+  }
+
+  std::ostringstream page;
+  writeHead(page, "Copy");
+  page << "<header>\n<a href=\"index.html\">All boards</a>\n<h1>Copy</h1>\n</header>\n"
+       << "<table>\n<tr><th>String</th><th>English</th><th>Vietnamese</th><th>States that use it</th></tr>\n";
+  for (size_t id = 0; id < strings; ++id) {
+    page << "<tr id=\"string-" << id << "\"><th>" << id << "</th><td>" << escaped(english[id])
+         << "</td><td lang=\"vi\">" << escaped(ui::tr(static_cast<ui::StringId>(id), Lang::Vi)) << "</td><td>"
+         << (uses[id].empty() ? "no boarded state" : uses[id]) << "</td></tr>\n";
+  }
+  page << "</table>\n</body>\n</html>\n";
+  return save(fs::path(paths.out) / "copy.html", page, failedPath);
+}
+
 }  // namespace
 
 std::string imageStem(const StateDef& state, Theme theme, Lang lang, bool landscape) {
@@ -315,7 +491,9 @@ bool writeGallery(const GalleryPaths& paths, std::string* failedPath) {
     if (changed > 0) index << ", " << changed << " changed since approval";
     index << "</li>\n";
   }
-  index << "</ul>\n</body>\n</html>\n";
+  index << "</ul>\n<nav>\n<a href=\"matrix.html\">State matrix</a>\n<a href=\"copy.html\">Copy</a>\n</nav>\n"
+        << "</body>\n</html>\n";
+  if (!writeMatrix(paths, failedPath) || !writeCopy(paths, failedPath)) return false;
   return save(fs::path(paths.out) / "index.html", index, failedPath);
 }
 

@@ -8,9 +8,11 @@
 #include <string>
 #include <vector>
 
+#include "BoardRunner.h"
 #include "Gallery.h"
 #include "Png.h"
 #include "catalogue/Catalogue.h"
+#include "dink/ui/Strings.h"
 #include "support/Boards.h"
 #include "support/Process.h"
 
@@ -150,6 +152,130 @@ TEST(Gallery, OnePagePerBoard) {
   }
 }
 
+TEST(Gallery, MatrixAndCopyPages) {
+  const std::string out = scratchFolder("matrix");
+  const dink::test::Finished finished = runGallery(out, "");
+  ASSERT_EQ(finished.exitCode, 0) << finished.output;
+  const std::string index = readFile(out + "/index.html");
+  EXPECT_NE(index.find("href=\"matrix.html\""), std::string::npos);
+  EXPECT_NE(index.find("href=\"copy.html\""), std::string::npos);
+
+  // The nine states of the product catalogue, in the page's column order;
+  // three of them are answered once for every screen.
+  const struct {
+    const char* name;
+    uint8_t bit;
+    int global;
+  } columns[] = {
+      {"loading", dink::boards::kLoading, -1},
+      {"empty", dink::boards::kEmpty, -1},
+      {"populated", dink::boards::kPopulated, -1},
+      {"worst case", dink::boards::kWorstCase, -1},
+      {"error", dink::boards::kError, -1},
+      {"offline", dink::boards::kOffline, 0},
+      {"low battery", 0, 2},
+      {"no SD card", 0, 1},
+      {"indexing", dink::boards::kIndexing, -1},
+  };
+  const std::string matrix = readFile(out + "/matrix.html");
+  for (const auto& column : columns) {
+    EXPECT_NE(matrix.find(std::string("<th>") + column.name + "</th>"), std::string::npos) << column.name;
+  }
+  uint16_t count = 0;
+  const BoardDef* boards = dink::boards::catalogue(&count);
+  size_t rows = 0;
+  for (uint16_t b = 0; b < count; ++b) {
+    const BoardDef& board = boards[b];
+    const size_t at = matrix.find(std::string("<tr id=\"") + board.name + "\">");
+    if (!dink::boards::isScreenBoard(board)) {
+      EXPECT_EQ(at, std::string::npos) << board.name;
+      continue;
+    }
+    ASSERT_NE(at, std::string::npos) << board.name;
+    ++rows;
+    const std::string row = matrix.substr(at, matrix.find("</tr>", at) - at);
+    std::vector<std::string> cells;
+    for (size_t cell = row.find("<td"); cell != std::string::npos; cell = row.find("<td", cell + 1)) {
+      cells.push_back(row.substr(cell, row.find("</td>", cell) - cell));
+    }
+    ASSERT_EQ(cells.size(), sizeof(columns) / sizeof(columns[0])) << board.name;
+    for (size_t c = 0; c < cells.size(); ++c) {
+      const std::string where = std::string(board.name) + " / " + columns[c].name;
+      size_t named = 0;
+      for (uint16_t s = 0; s < board.stateCount; ++s) {
+        const std::string link = std::string("href=\"") + board.name + ".html#" + board.states[s].name + "\"";
+        const bool carries = (board.states[s].matrix & columns[c].bit) != 0;
+        EXPECT_EQ(cells[c].find(link) != std::string::npos, carries) << where << " " << board.states[s].name;
+        if (carries) ++named;
+      }
+      if (named > 0) continue;
+      if (columns[c].global >= 0) {
+        EXPECT_NE(cells[c].find(dink::boards::kGlobalNotes[columns[c].global].reason), std::string::npos) << where;
+        continue;
+      }
+      const dink::boards::MatrixNote* note = nullptr;
+      for (uint8_t n = 0; n < board.noteCount; ++n) {
+        if (board.notes[n].state == columns[c].bit) note = &board.notes[n];
+      }
+      ASSERT_NE(note, nullptr) << where;
+      EXPECT_NE(cells[c].find(note->reason), std::string::npos) << where;
+      const std::string kind = note->deferred ? std::string("deferred to ") + note->epic : "none";
+      EXPECT_NE(cells[c].find(kind), std::string::npos) << where;
+    }
+  }
+  EXPECT_EQ(rows, 14u);
+
+  const std::string copy = readFile(out + "/copy.html");
+  const auto rowOf = [&copy](int16_t id) {
+    const size_t at = copy.find("<tr id=\"string-" + std::to_string(id) + "\">");
+    return at == std::string::npos ? std::string() : copy.substr(at, copy.find("</tr>", at) - at);
+  };
+  const int16_t strings = static_cast<int16_t>(dink::ui::StringId::Count);
+  for (int16_t id = 0; id < strings; ++id) {
+    const std::string row = rowOf(id);
+    ASSERT_FALSE(row.empty()) << id;
+    for (const dink::ui::Lang lang : {dink::ui::Lang::En, dink::ui::Lang::Vi}) {
+      std::string text = dink::ui::tr(static_cast<dink::ui::StringId>(id), lang);
+      // The only character of the table the page must escape.
+      for (size_t amp = text.find('&'); amp != std::string::npos; amp = text.find('&', amp + 1)) {
+        text.replace(amp, 1, "&amp;");
+      }
+      EXPECT_NE(row.find(">" + text + "<"), std::string::npos) << id << ": " << text;
+    }
+  }
+  EXPECT_EQ(rowOf(strings), "");
+
+  // A state is listed under each string its record names, and under a string
+  // of the table that it drew as plain text, as the notice screens do.
+  size_t byId = 0;
+  size_t byText = 0;
+  for (const char* name : {"home", "no-sd-card"}) {
+    const BoardDef* board = dink::test::findBoard(name);
+    ASSERT_NE(board, nullptr);
+    const StateDef& state = board->states[0];
+    const std::string link = std::string("href=\"") + board->name + ".html#" + state.name + "\"";
+    const dink::sim::RenderResult shot =
+        dink::sim::render(*board, state, dink::ui::Theme::Light, dink::ui::Lang::En, false);
+    for (const auto& label : shot.record.labels) {
+      for (int16_t id = 0; id < strings; ++id) {
+        const bool named = label.stringId == id;
+        const bool drawn =
+            label.stringId < 0 && label.text == dink::ui::tr(static_cast<dink::ui::StringId>(id), dink::ui::Lang::En);
+        if (!named && !drawn) continue;
+        EXPECT_NE(rowOf(id).find(link), std::string::npos) << name << " string " << id;
+        ++(named ? byId : byText);
+      }
+    }
+  }
+  EXPECT_GT(byId, 0u);
+  EXPECT_GT(byText, 0u);
+
+  // A pattern is drawn filled in: Home's hero says how long the chapter still is.
+  const std::string pattern = rowOf(static_cast<int16_t>(dink::ui::StringId::MinutesLeftInChapter));
+  EXPECT_NE(pattern.find("href=\"home.html#populated\""), std::string::npos) << pattern;
+  EXPECT_EQ(pattern.find("href=\"settings.html"), std::string::npos) << pattern;
+}
+
 TEST(Gallery, LabelsAndSwitches) {
   const std::string out = scratchFolder("labels");
   const dink::test::Finished finished = runGallery(out, "");
@@ -251,7 +377,8 @@ TEST(Gallery, NoNetworkReferences) {
   }
   uint16_t count = 0;
   dink::boards::catalogue(&count);
-  EXPECT_EQ(pages, static_cast<size_t>(count) + 1);
+  // One page per board, the index, the state matrix and the copy page.
+  EXPECT_EQ(pages, static_cast<size_t>(count) + 3);
 }
 
 TEST(Gallery, MissingImageFolderExitsTwo) {

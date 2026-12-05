@@ -73,8 +73,22 @@ struct BoardDef {
   uint8_t noteCount;
 };
 
+// A state of the product catalogue that is answered once for every screen.
+struct GlobalNote {
+  const char* state;
+  const char* reason;
+};
+
+// Offline, no SD card and low battery, in that order.
+extern const GlobalNote kGlobalNotes[];
+extern const uint8_t kGlobalNoteCount;
+
 // Every board, in the order the gallery shows them.
 const BoardDef* catalogue(uint16_t* count);
+
+// A board of one of the contract's screens, which the state matrix answers
+// for; the Components board is not one.
+bool isScreenBoard(const BoardDef& board);
 
 // A state is shown in Vietnamese as well when it holds text worth reading in
 // it. Every state is still laid out in both languages.

@@ -62,6 +62,7 @@ dink_test(dink_settings_test SettingsTest.cpp)
 dink_test(dink_system_screens_test SystemScreensTest.cpp)
 dink_test(dink_smooth_test SmoothTest.cpp)
 dink_test(dink_window_input_test WindowInputTest.cpp)
+dink_test(dink_completeness_test CompletenessTest.cpp)
 
 # The runner's tests start the simulator and the font option script.
 add_dependencies(dink_runner_test dink-sim)
@@ -71,6 +72,8 @@ target_compile_definitions(dink_runner_test PRIVATE
 )
 add_dependencies(dink_gallery_test dink-sim)
 target_compile_definitions(dink_gallery_test PRIVATE "DINK_SIM_PATH=\"$<TARGET_FILE:dink-sim>\"")
+add_dependencies(dink_completeness_test dink-sim)
+target_compile_definitions(dink_completeness_test PRIVATE "DINK_SIM_PATH=\"$<TARGET_FILE:dink-sim>\"")
 add_dependencies(dink_window_input_test dink-sim)
 target_compile_definitions(dink_window_input_test PRIVATE "DINK_SIM_PATH=\"$<TARGET_FILE:dink-sim>\"")
 # What the window command answers without SDL2 is tested only where the
