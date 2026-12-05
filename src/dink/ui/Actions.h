@@ -56,6 +56,14 @@ enum class Action : uint16_t {
   MarginUp,
   ToggleJustified,
   ToggleThisBookOnly,
+  // A slider of the quick panel: the event carries the level in permille.
+  SetBrightness,
+  SetWarmth,
+  ToggleWifi,
+  ToggleNight,
+  RefreshScreen,
+  OpenTransfer,
+  Sleep,
 };
 
 }  // namespace dink

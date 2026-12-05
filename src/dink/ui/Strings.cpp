@@ -80,6 +80,15 @@ constexpr Entry kStrings[] = {
     {"Only this book", "Chỉ sách này"},
     {"Applying...", "Đang áp dụng..."},
     {"%1 px", "%1 px"},
+    {"Warmth", "Độ ấm"},
+    {"Wi-Fi", "Wi-Fi"},
+    {"Night", "Đêm"},
+    {"Refresh", "Làm mới"},
+    {"Transfer", "Truyền tệp"},
+    {"Sleep", "Ngủ"},
+    {"Off", "Tắt"},
+    {"Connecting...", "Đang kết nối..."},
+    {"Couldn't connect to %1", "Không kết nối được %1"},
 };
 
 static_assert(sizeof(kStrings) / sizeof(kStrings[0]) == static_cast<size_t>(StringId::Count), "one entry per StringId");

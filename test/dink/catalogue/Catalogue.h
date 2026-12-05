@@ -6,6 +6,10 @@
 #include "dink/ui/Canvas.h"
 #include "dink/ui/Toolkit.h"
 
+namespace dink {
+struct HomeState;
+}
+
 namespace dink::boards {
 
 // The device key a Key step presses, named by the input field it sets.
@@ -85,6 +89,11 @@ const BoardDef& libraryBoard();
 const BoardDef& readingPageBoard();
 const BoardDef& readerChromeBoard();
 const BoardDef& textSheetBoard();
+const BoardDef& quickPanelBoard();
+
+// Home in ordinary use, as the Home board's `populated` state shows it: what
+// a board that stands over Home draws under itself.
+HomeState homeInUse(const Fixtures& fixtures);
 
 // The board the runner's own tests use; in the catalogue only where the build
 // asks for it.

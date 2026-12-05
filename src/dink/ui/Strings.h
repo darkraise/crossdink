@@ -83,6 +83,16 @@ enum class StringId : int16_t {
   Applying,
   // "%1" is a number of pixels.
   Pixels,
+  Warmth,
+  WiFi,
+  Night,
+  Refresh,
+  Transfer,
+  Sleep,
+  Off,
+  Connecting,
+  // "%1" is a network's name.
+  CouldntConnect,
   Count
 };
 

@@ -13,6 +13,7 @@ const BoardDef* catalogue(uint16_t* count) {
     all.push_back(readingPageBoard());
     all.push_back(readerChromeBoard());
     all.push_back(textSheetBoard());
+    all.push_back(quickPanelBoard());
 #if defined(DINK_PROBE_BOARD)
     all.push_back(probeBoard());
 #endif

@@ -218,6 +218,8 @@ constexpr BoardDef kHome{"home", "Home", kStates, sizeof(kStates) / sizeof(kStat
 
 }  // namespace
 
+HomeState homeInUse(const Fixtures& fixtures) { return populated(fixtures); }
+
 const BoardDef& homeBoard() { return kHome; }
 
 }  // namespace dink::boards

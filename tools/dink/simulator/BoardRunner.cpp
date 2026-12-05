@@ -214,6 +214,20 @@ const char* actionName(Action action) {
       return "ToggleJustified";
     case Action::ToggleThisBookOnly:
       return "ToggleThisBookOnly";
+    case Action::SetBrightness:
+      return "SetBrightness";
+    case Action::SetWarmth:
+      return "SetWarmth";
+    case Action::ToggleWifi:
+      return "ToggleWifi";
+    case Action::ToggleNight:
+      return "ToggleNight";
+    case Action::RefreshScreen:
+      return "RefreshScreen";
+    case Action::OpenTransfer:
+      return "OpenTransfer";
+    case Action::Sleep:
+      return "Sleep";
   }
   return "?";
 }
