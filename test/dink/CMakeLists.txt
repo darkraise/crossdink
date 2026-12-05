@@ -61,6 +61,7 @@ dink_test(dink_book_sheet_test BookSheetTest.cpp)
 dink_test(dink_settings_test SettingsTest.cpp)
 dink_test(dink_system_screens_test SystemScreensTest.cpp)
 dink_test(dink_smooth_test SmoothTest.cpp)
+dink_test(dink_window_input_test WindowInputTest.cpp)
 
 # The runner's tests start the simulator and the font option script.
 add_dependencies(dink_runner_test dink-sim)
@@ -70,6 +71,14 @@ target_compile_definitions(dink_runner_test PRIVATE
 )
 add_dependencies(dink_gallery_test dink-sim)
 target_compile_definitions(dink_gallery_test PRIVATE "DINK_SIM_PATH=\"$<TARGET_FILE:dink-sim>\"")
+add_dependencies(dink_window_input_test dink-sim)
+target_compile_definitions(dink_window_input_test PRIVATE "DINK_SIM_PATH=\"$<TARGET_FILE:dink-sim>\"")
+# What the window command answers without SDL2 is tested only where the
+# simulator was built without it.
+get_directory_property(DINK_HAVE_SDL2 DIRECTORY ${DINK_REPO_ROOT}/tools/dink/simulator DEFINITION DINK_HAVE_SDL2)
+if(DINK_HAVE_SDL2)
+  target_compile_definitions(dink_window_input_test PRIVATE DINK_HAVE_SDL2=1)
+endif()
 
 add_test(
   NAME dink-source-rules

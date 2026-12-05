@@ -11,6 +11,7 @@
 #include "Gallery.h"
 #include "Png.h"
 #include "StandInText.h"
+#include "Window.h"
 #include "catalogue/Catalogue.h"
 #include "dink/ui/Canvas.h"
 #include "dink/ui/Record.h"
@@ -45,6 +46,7 @@ constexpr char kUsage[] =
     "       dink-sim render --out DIR [--board NAME] [--state NAME] [--theme light|night] [--lang en|vi]\n"
     "       dink-sim diff A.png B.png [--out D.png]\n"
     "       dink-sim gallery --images DIR --out DIR [--approved DIR]\n"
+    "       dink-sim window BOARD [--state NAME] [--theme light|night] [--lang en|vi] [--landscape]\n"
     "       dink-sim font-options\n";
 
 int usage() {
@@ -138,6 +140,25 @@ int cannotWrite(const std::string& path) {
   return kExitDiffers;
 }
 
+// Names the font or fixture a render cannot do without.
+bool assetsReadable() {
+  std::string missing;
+  if (!dink::sim::loadRenderFonts(&missing)) {
+    std::fprintf(stderr, "dink-sim: cannot read font %s\n", missing.c_str());
+    return false;
+  }
+  if (!dink::boards::fixturesReady(&missing)) {
+    std::fprintf(stderr, "dink-sim: cannot read fixture %s\n", missing.c_str());
+    return false;
+  }
+  for (const Lang lang : {Lang::En, Lang::Vi}) {
+    if (!dink::sim::standInProse(lang).empty()) continue;
+    std::fprintf(stderr, "dink-sim: cannot read fixture %s\n", dink::sim::standInProsePath(lang).c_str());
+    return false;
+  }
+  return true;
+}
+
 int render(int argc, char** argv) {
   RenderArgs args;
   if (!parseRenderArgs(argc, argv, &args)) return usage();
@@ -172,20 +193,7 @@ int render(int argc, char** argv) {
   if (args.lang == "vi") langs = {Lang::Vi};
   if (!args.lang.empty() && langs.size() != 1) return unknown("language", args.lang, {"en", "vi"});
 
-  std::string missing;
-  if (!dink::sim::loadRenderFonts(&missing)) {
-    std::fprintf(stderr, "dink-sim: cannot read font %s\n", missing.c_str());
-    return kExitUsage;
-  }
-  if (!dink::boards::fixturesReady(&missing)) {
-    std::fprintf(stderr, "dink-sim: cannot read fixture %s\n", missing.c_str());
-    return kExitUsage;
-  }
-  for (const Lang lang : {Lang::En, Lang::Vi}) {
-    if (!dink::sim::standInProse(lang).empty()) continue;
-    std::fprintf(stderr, "dink-sim: cannot read fixture %s\n", dink::sim::standInProsePath(lang).c_str());
-    return kExitUsage;
-  }
+  if (!assetsReadable()) return kExitUsage;
 
   for (const Job& job : jobs) {
     const std::string folder = args.out + "/" + job.board->name;
@@ -211,6 +219,62 @@ int render(int argc, char** argv) {
     }
   }
   return kExitOk;
+}
+
+int window(int argc, char** argv) {
+  if (argc <= 2) return usage();
+  const std::string boardName = argv[2];
+  std::string stateName;
+  std::string themeName;
+  std::string langName;
+  dink::sim::WindowOptions options;
+  for (int i = 3; i < argc; ++i) {
+    const std::string argument = argv[i];
+    if (argument == "--landscape") {
+      options.landscape = true;
+      continue;
+    }
+    std::string* into = nullptr;
+    if (argument == "--state") into = &stateName;
+    if (argument == "--theme") into = &themeName;
+    if (argument == "--lang") into = &langName;
+    if (into == nullptr || i + 1 >= argc) return usage();
+    *into = argv[++i];
+  }
+
+  uint16_t count = 0;
+  const BoardDef* boards = dink::boards::catalogue(&count);
+  std::vector<std::string> boardNames;
+  for (uint16_t b = 0; b < count; ++b) {
+    boardNames.push_back(boards[b].name);
+    if (boardName == boards[b].name) options.board = &boards[b];
+  }
+  if (options.board == nullptr) return unknown("board", boardName, boardNames);
+
+  std::vector<std::string> stateNames;
+  bool stateFound = stateName.empty();
+  for (uint16_t s = 0; s < options.board->stateCount; ++s) {
+    stateNames.push_back(options.board->states[s].name);
+    if (stateName != options.board->states[s].name) continue;
+    options.state = s;
+    stateFound = true;
+  }
+  if (!stateFound) return unknown("state", stateName, stateNames);
+
+  if (themeName == "night") options.theme = Theme::Night;
+  if (!themeName.empty() && themeName != "light" && themeName != "night") {
+    return unknown("theme", themeName, {"light", "night"});
+  }
+  if (langName == "vi") options.lang = Lang::Vi;
+  if (!langName.empty() && langName != "en" && langName != "vi") return unknown("language", langName, {"en", "vi"});
+
+#if defined(DINK_HAVE_SDL2)
+  if (!assetsReadable()) return kExitUsage;
+  return dink::sim::runWindow(options);
+#else
+  std::fputs("dink-sim: built without SDL2; run tools/dink/setup\n", stderr);
+  return kExitUsage;
+#endif
 }
 
 int gallery(int argc, char** argv) {
@@ -305,6 +369,7 @@ int main(int argc, char** argv) {
   if (command == "render") return render(argc, argv);
   if (command == "diff") return diff(argc, argv);
   if (command == "gallery") return gallery(argc, argv);
+  if (command == "window") return window(argc, argv);
   if (command == "font-options") return fontOptions();
   return usage();
 }

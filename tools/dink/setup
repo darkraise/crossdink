@@ -222,8 +222,8 @@ verify_cxx20() {
   fi
 }
 
-# One CMake configure answers for zlib and expat; its output is kept until an
-# install step changes the host tools.
+# One CMake configure answers for zlib, expat and SDL2; its output is kept
+# until an install step changes the host tools.
 cmake_probe() {
   [ -n "${CMAKE_PROBE+set}" ] && return
   local dir="$DINK_ROOT/build/dink/setup-probe"
@@ -239,6 +239,10 @@ endif()
 find_package(EXPAT QUIET)
 if(EXPAT_FOUND)
   message(STATUS "DINK_EXPAT=${EXPAT_VERSION_STRING}")
+endif()
+find_package(SDL2 QUIET)
+if(SDL2_FOUND)
+  message(STATUS "DINK_SDL2=${SDL2_VERSION}")
 endif()
 EOF
   CMAKE_PROBE=$(cmake -S "$dir" -B "$dir/out" -G Ninja 2>&1 | tr -d '\r')
@@ -259,6 +263,22 @@ verify_library() {
 
 verify_zlib() { verify_library zlib DINK_ZLIB ZLIB; }
 verify_expat() { verify_library expat DINK_EXPAT EXPAT; }
+
+# The simulator's window; an item on Windows only.
+verify_sdl2() {
+  local line found
+  cmake_probe
+  line=$(grep -m 1 -E '^-- DINK_SDL2=' <<<"$CMAKE_PROBE")
+  if [ -z "$line" ]; then
+    bad sdl2 missing "found by CMake find_package(SDL2)"
+    return
+  fi
+  found=${line#*=}
+  case "$found" in
+    2.*) ok sdl2 "$found" ;;
+    *) bad sdl2 "${found:-unknown}" "major version 2" ;;
+  esac
+}
 
 # ------------------------------------------------------------ repository state
 
@@ -321,6 +341,7 @@ verify_all() {
   local failed=0 item items
   items="python pioarduino_core pioarduino_core_penv clang_format platform_packages requirements"
   items="$items cmake ninja cxx20 zlib expat"
+  [ "$DINK_PLATFORM" != windows ] || items="$items sdl2"
   [ "$DINK_PLATFORM" != linux ] || items="$items libpcre"
   for item in $items autocrlf line_endings submodule; do
     "verify_$item" || failed=1
@@ -331,7 +352,8 @@ verify_all() {
 # --------------------------------------------------------------------- install
 
 host_tools_ok() {
-  verify_cmake && verify_ninja && verify_cxx20 && verify_zlib && verify_expat
+  verify_cmake && verify_ninja && verify_cxx20 && verify_zlib && verify_expat &&
+    { [ "$DINK_PLATFORM" != windows ] || verify_sdl2; }
 } >/dev/null
 
 find_python313() {
@@ -376,7 +398,7 @@ install_venv() {
 
 install_host_tools_windows() {
   host_tools_ok && return 0
-  local packages="mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-expat mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja"
+  local packages="mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-expat mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-SDL2"
   note "installing the host tools with pacman"
   if command -v pacman >/dev/null 2>&1; then
     # shellcheck disable=SC2086

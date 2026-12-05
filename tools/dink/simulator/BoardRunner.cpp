@@ -57,9 +57,10 @@ struct Pass {
   bool smooth;
 };
 
-// One frame of the state: drawn, then its input routed.
+// One frame of the state: drawn, then its input routed. `states`, asked for
+// with a record, takes the state of each recorded target.
 bool drawFrame(const Pass& pass, const boards::StateDef& state, const fui::InputSnapshot& input, ui::Record* record,
-               std::vector<RaisedAction>* actions) {
+               std::vector<RaisedAction>* actions, std::vector<fui::State>* states) {
   ui::FontSet set = pass.fonts.set();
   set.smooth = pass.smooth;
   ui::FontBindings bindings;
@@ -75,9 +76,28 @@ bool drawFrame(const Pass& pass, const boards::StateDef& state, const fui::Input
   ui::Canvas canvas(init);
   ui::UiFrame frame(canvas.target(), pass.device, input, pass.interactions);
   state.draw(canvas, frame, boards::fixtures());
+  if (record != nullptr && states != nullptr) {
+    for (const auto& target : record->targets) {
+      states->push_back(frame.stateFor(static_cast<fui::ActionId>(target.action), target.value));
+    }
+  }
   const fui::ActionEvent event = frame.finish();
   if (event) actions->push_back(RaisedAction{static_cast<Action>(event.action), event.value});
   return true;
+}
+
+fui::DeviceContext deviceOf(fui::Orientation orientation) {
+  Frames frames;
+  frames.setOrientation(orientation);
+  return frames.target().deviceContext();
+}
+
+fui::InputSnapshot heldAt(int16_t x, int16_t y) {
+  fui::InputSnapshot held{};
+  held.touchHeld = true;
+  held.touchX = x;
+  held.touchY = y;
+  return held;
 }
 
 }  // namespace
@@ -90,39 +110,63 @@ std::string fontDir() {
 
 bool loadRenderFonts(std::string* missingPath) { return loadedFonts(missingPath) != nullptr; }
 
-RenderResult render(const boards::BoardDef&, const boards::StateDef& state, ui::Theme theme, ui::Lang lang,
-                    bool landscape, bool smooth) {
+Session::Session(const boards::StateDef& state, ui::Theme theme, ui::Lang lang, bool landscape, bool smooth)
+    : state_(state),
+      orientation_(landscape ? fui::Orientation::LandscapeCounterClockwise : fui::Orientation::Portrait),
+      theme_(theme),
+      lang_(lang),
+      smooth_(smooth),
+      device_(deviceOf(orientation_)) {}
+
+bool Session::route(const fui::InputSnapshot& input, std::vector<RaisedAction>* actions) {
+  const LoadedFonts* fonts = loadedFonts(nullptr);
+  if (fonts == nullptr) return false;
+  Frames scratch;
+  scratch.setOrientation(orientation_);
+  const Pass pass{scratch, device_, interactions_, *fonts, orientation_, theme_, lang_, smooth_};
+  return drawFrame(pass, state_, input, nullptr, actions, nullptr);
+}
+
+RenderResult Session::draw(const fui::InputSnapshot& input) {
   RenderResult result;
   const LoadedFonts* fonts = loadedFonts(nullptr);
   if (fonts == nullptr) return result;
-
-  const fui::Orientation orientation =
-      landscape ? fui::Orientation::LandscapeCounterClockwise : fui::Orientation::Portrait;
   Frames kept;
-  kept.setOrientation(orientation);
-  const fui::DeviceContext device = kept.target().deviceContext();
-  // Focus and the pressed target live here from one frame to the next.
-  fui::InteractionBuffer<tokens::kMaxInteractions> interactions;
+  kept.setOrientation(orientation_);
+  const Pass pass{kept, device_, interactions_, *fonts, orientation_, theme_, lang_, smooth_};
+  if (!drawFrame(pass, state_, input, &result.record, &result.actions, &result.targetStates)) return result;
+  result.image = kept.toImage();
+  return result;
+}
 
+RenderResult Session::apply(const fui::InputSnapshot& input) {
+  // A finger that rests or moves is an event of its own on no frame but the
+  // one that shows it.
+  if (input.touchHeld && !input.touchPressed && !input.touchReleased) return draw(input);
+
+  std::vector<RaisedAction> raised;
+  if (!route(input, &raised)) return RenderResult{};
+  // Focus and the pressed target change when a frame ends, so what the input
+  // did shows on the frame after it.
+  RenderResult result = draw(input.touchPressed ? heldAt(input.touchX, input.touchY) : fui::InputSnapshot{});
+  result.actions.insert(result.actions.begin(), raised.begin(), raised.end());
+  return result;
+}
+
+RenderResult render(const boards::BoardDef&, const boards::StateDef& state, ui::Theme theme, ui::Lang lang,
+                    bool landscape, bool smooth) {
+  Session session(state, theme, lang, landscape, smooth);
+  std::vector<RaisedAction> raised;
+  for (uint8_t i = 0; i < state.scriptLength; ++i) {
+    if (!session.route(snapshotOf(state.script[i]), &raised)) return RenderResult{};
+  }
   fui::InputSnapshot last{};
   if (state.scriptLength > 0) {
-    Frames scratch;
-    scratch.setOrientation(orientation);
-    const Pass pass{scratch, device, interactions, *fonts, orientation, theme, lang, smooth};
-    for (uint8_t i = 0; i < state.scriptLength; ++i) {
-      if (!drawFrame(pass, state, snapshotOf(state.script[i]), nullptr, &result.actions)) return result;
-    }
     const boards::InputStep& lastStep = state.script[state.scriptLength - 1];
-    if (lastStep.kind == boards::InputStep::TouchDown) {
-      last.touchHeld = true;
-      last.touchX = lastStep.x;
-      last.touchY = lastStep.y;
-    }
+    if (lastStep.kind == boards::InputStep::TouchDown) last = heldAt(lastStep.x, lastStep.y);
   }
-
-  const Pass pass{kept, device, interactions, *fonts, orientation, theme, lang, smooth};
-  if (!drawFrame(pass, state, last, &result.record, &result.actions)) return result;
-  result.image = kept.toImage();
+  RenderResult result = session.draw(last);
+  result.actions.insert(result.actions.begin(), raised.begin(), raised.end());
   return result;
 }
 
