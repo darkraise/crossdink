@@ -8,7 +8,8 @@
 
 namespace dink {
 struct HomeState;
-}
+struct LibraryState;
+}  // namespace dink
 
 namespace dink::boards {
 
@@ -90,10 +91,14 @@ const BoardDef& readingPageBoard();
 const BoardDef& readerChromeBoard();
 const BoardDef& textSheetBoard();
 const BoardDef& quickPanelBoard();
+const BoardDef& bookSheetBoard();
 
 // Home in ordinary use, as the Home board's `populated` state shows it: what
 // a board that stands over Home draws under itself.
 HomeState homeInUse(const Fixtures& fixtures);
+
+// The Library as its board's `populated-list` state shows it.
+LibraryState libraryInUse(const Fixtures& fixtures);
 
 // The board the runner's own tests use; in the catalogue only where the build
 // asks for it.

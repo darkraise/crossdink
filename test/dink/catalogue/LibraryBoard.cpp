@@ -242,6 +242,8 @@ constexpr BoardDef kLibrary{"library", "Library", kStates, sizeof(kStates) / siz
 
 }  // namespace
 
+LibraryState libraryInUse(const Fixtures& fixtures) { return populatedList(fixtures); }
+
 const BoardDef& libraryBoard() { return kLibrary; }
 
 }  // namespace dink::boards

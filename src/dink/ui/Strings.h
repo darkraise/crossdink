@@ -93,6 +93,19 @@ enum class StringId : int16_t {
   Connecting,
   // "%1" is a network's name.
   CouldntConnect,
+  Start,
+  MarkFinished,
+  RemoveFromReading,
+  BookDetails,
+  Delete,
+  NotStarted,
+  // "%1" is a date.
+  LastRead,
+  FileName,
+  Format,
+  Size,
+  DateAdded,
+  Folder,
   Count
 };
 

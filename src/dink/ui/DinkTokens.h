@@ -109,6 +109,9 @@ inline constexpr int16_t kHeroCardGap = 8;
 inline constexpr uint8_t kTitleLines = 2;
 inline constexpr uint8_t kPlaceholderLines = 4;
 inline constexpr uint8_t kMessageLines = 2;
+// A book's title at the head of its sheet, and a file's name among its details.
+inline constexpr uint8_t kSheetTitleLines = 3;
+inline constexpr uint8_t kFileNameLines = 2;
 inline constexpr int16_t kToastHeight = 136;
 inline constexpr int16_t kEmptyStateHeight = 320;
 

@@ -228,6 +228,20 @@ const char* actionName(Action action) {
       return "OpenTransfer";
     case Action::Sleep:
       return "Sleep";
+    case Action::StartBook:
+      return "StartBook";
+    case Action::MarkFinished:
+      return "MarkFinished";
+    case Action::RemoveFromReading:
+      return "RemoveFromReading";
+    case Action::OpenBookDetails:
+      return "OpenBookDetails";
+    case Action::DeleteBook:
+      return "DeleteBook";
+    case Action::ConfirmDelete:
+      return "ConfirmDelete";
+    case Action::Dismiss:
+      return "Dismiss";
   }
   return "?";
 }

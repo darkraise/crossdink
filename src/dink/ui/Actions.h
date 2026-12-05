@@ -64,6 +64,15 @@ enum class Action : uint16_t {
   RefreshScreen,
   OpenTransfer,
   Sleep,
+  // Opens a book that has not been started.
+  StartBook,
+  MarkFinished,
+  RemoveFromReading,
+  OpenBookDetails,
+  // Asks before anything is removed; ConfirmDelete is the answer that removes.
+  DeleteBook,
+  ConfirmDelete,
+  Dismiss,
 };
 
 }  // namespace dink
