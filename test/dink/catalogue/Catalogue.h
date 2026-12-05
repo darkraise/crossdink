@@ -93,6 +93,12 @@ const BoardDef& textSheetBoard();
 const BoardDef& quickPanelBoard();
 const BoardDef& bookSheetBoard();
 const BoardDef& settingsBoard();
+const BoardDef& firstRunSetupBoard();
+const BoardDef& sleepScreenBoard();
+const BoardDef& noSdCardBoard();
+const BoardDef& lowBatteryBoard();
+const BoardDef& crashReportBoard();
+const BoardDef& firmwareUpdateBoard();
 
 // Home in ordinary use, as the Home board's `populated` state shows it: what
 // a board that stands over Home draws under itself.

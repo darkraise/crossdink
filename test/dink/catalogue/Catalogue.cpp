@@ -16,6 +16,12 @@ const BoardDef* catalogue(uint16_t* count) {
     all.push_back(quickPanelBoard());
     all.push_back(bookSheetBoard());
     all.push_back(settingsBoard());
+    all.push_back(firstRunSetupBoard());
+    all.push_back(sleepScreenBoard());
+    all.push_back(noSdCardBoard());
+    all.push_back(lowBatteryBoard());
+    all.push_back(crashReportBoard());
+    all.push_back(firmwareUpdateBoard());
 #if defined(DINK_PROBE_BOARD)
     all.push_back(probeBoard());
 #endif

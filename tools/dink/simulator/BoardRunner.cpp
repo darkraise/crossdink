@@ -246,6 +246,22 @@ const char* actionName(Action action) {
       return "OpenSettingsGroup";
     case Action::ChooseOption:
       return "ChooseOption";
+    case Action::SetupBack:
+      return "SetupBack";
+    case Action::SetupNext:
+      return "SetupNext";
+    case Action::SetupFinish:
+      return "SetupFinish";
+    case Action::SetupChoose:
+      return "SetupChoose";
+    case Action::RetryCard:
+      return "RetryCard";
+    case Action::PowerOff:
+      return "PowerOff";
+    case Action::GoHome:
+      return "GoHome";
+    case Action::InstallUpdate:
+      return "InstallUpdate";
   }
   return "?";
 }

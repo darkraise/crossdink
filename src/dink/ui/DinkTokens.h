@@ -161,4 +161,12 @@ inline constexpr uint8_t kSettingsRows = 7;
 inline constexpr uint8_t kSettingsPagedRows = 6;
 inline constexpr uint8_t kSettingsChoices = 4;
 
+// The system screens: how far a notice's message wraps; the steps of
+// first-run setup, the room its font sample takes, and its tap-zone diagram.
+inline constexpr uint8_t kNoticeLines = 4;
+inline constexpr uint8_t kSetupSteps = 3;
+inline constexpr int16_t kSetupSampleHeight = 360;
+inline constexpr uint8_t kTapZoneCount = 3;
+inline constexpr int16_t kZoneDiagramHeight = 400;
+
 }  // namespace dink::tokens

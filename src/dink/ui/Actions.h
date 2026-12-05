@@ -77,6 +77,17 @@ enum class Action : uint16_t {
   OpenSettingsGroup,
   // The value is the option's place in a choice sheet.
   ChooseOption,
+  // First-run setup: a step back, a step on, and the end of the last step.
+  SetupBack,
+  SetupNext,
+  SetupFinish,
+  // The value is the option's place among the step's choices.
+  SetupChoose,
+  // Looks for the card again.
+  RetryCard,
+  PowerOff,
+  GoHome,
+  InstallUpdate,
 };
 
 }  // namespace dink
