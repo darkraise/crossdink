@@ -58,6 +58,7 @@ dink_test(dink_reader_chrome_test ReaderChromeTest.cpp)
 dink_test(dink_text_sheet_test TextSheetTest.cpp)
 dink_test(dink_quick_panel_test QuickPanelTest.cpp)
 dink_test(dink_book_sheet_test BookSheetTest.cpp)
+dink_test(dink_settings_test SettingsTest.cpp)
 dink_test(dink_smooth_test SmoothTest.cpp)
 
 # The runner's tests start the simulator and the font option script.

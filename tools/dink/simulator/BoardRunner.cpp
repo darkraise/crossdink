@@ -242,6 +242,10 @@ const char* actionName(Action action) {
       return "ConfirmDelete";
     case Action::Dismiss:
       return "Dismiss";
+    case Action::OpenSettingsGroup:
+      return "OpenSettingsGroup";
+    case Action::ChooseOption:
+      return "ChooseOption";
   }
   return "?";
 }

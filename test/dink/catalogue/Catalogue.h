@@ -92,6 +92,7 @@ const BoardDef& readerChromeBoard();
 const BoardDef& textSheetBoard();
 const BoardDef& quickPanelBoard();
 const BoardDef& bookSheetBoard();
+const BoardDef& settingsBoard();
 
 // Home in ordinary use, as the Home board's `populated` state shows it: what
 // a board that stands over Home draws under itself.

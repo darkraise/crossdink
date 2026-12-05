@@ -153,4 +153,12 @@ inline constexpr uint8_t kSearchRows = 3;
 inline constexpr uint8_t kSortOptions = 3;
 inline constexpr uint8_t kViewOptions = 3;
 
+// Settings: the groups; the rows of a group that fits one page, and of each
+// page of one that does not, where the pager takes a row's place; and the
+// most options a choice sheet offers.
+inline constexpr uint8_t kSettingsGroups = 6;
+inline constexpr uint8_t kSettingsRows = 7;
+inline constexpr uint8_t kSettingsPagedRows = 6;
+inline constexpr uint8_t kSettingsChoices = 4;
+
 }  // namespace dink::tokens

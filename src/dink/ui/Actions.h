@@ -73,6 +73,10 @@ enum class Action : uint16_t {
   DeleteBook,
   ConfirmDelete,
   Dismiss,
+  // The value is the group's place in the list of settings groups.
+  OpenSettingsGroup,
+  // The value is the option's place in a choice sheet.
+  ChooseOption,
 };
 
 }  // namespace dink
