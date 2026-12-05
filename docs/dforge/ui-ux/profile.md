@@ -1,10 +1,10 @@
 # UI profile
 
 **Platform:** embedded e-paper firmware (Metalio E-Ink 4 Plus), 16-level grayscale, no animation, no scrolling
-**Harness:** host simulator (to be built in epic E1) rendering the real screens to a window and to PNG; the device itself for final proof
-**UI test runner:** none yet; simulator screenshot tests arrive with epic E1
+**Harness:** the host simulator: `bash tools/dink/sim <board>` shows the real views in a window, and `bash tools/dink/boards` renders every state to PNG with a gallery at `build/dink/boards/index.html`; the device itself for final proof
+**UI test runner:** `bash tools/dink/boards --check` (the committed board images against a fresh render); the view tests under `test/dink/` run in the `host-tests` step of `bash tools/dink/check`
 **UI paths:** `src/dink/*` `lib/Dink*/*`
-**Design system:** Crossdink tokens and components on FreeInkUI, token file `src/dink/ui/DinkTokens.h` (to be created in E1)
+**Design system:** Crossdink tokens and components on FreeInkUI, token file `src/dink/ui/DinkTokens.h`, described in `docs/dink/design-system.md`
 **Viewports:** 684x1216 portrait (all screens), 1216x684 landscape (reading page only)
 **Themes:** light, night
 **Users:** one owner reading English and Vietnamese EPUB and TXT, one-handed, switching between touch and keys
