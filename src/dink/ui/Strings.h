@@ -76,6 +76,13 @@ enum class StringId : int16_t {
   More,
   // "%1" is a chapter's number.
   ChapterShort,
+  LineSpacing,
+  Margins,
+  Justified,
+  OnlyThisBook,
+  Applying,
+  // "%1" is a number of pixels.
+  Pixels,
   Count
 };
 

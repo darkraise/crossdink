@@ -84,6 +84,7 @@ const BoardDef& homeBoard();
 const BoardDef& libraryBoard();
 const BoardDef& readingPageBoard();
 const BoardDef& readerChromeBoard();
+const BoardDef& textSheetBoard();
 
 // The board the runner's own tests use; in the catalogue only where the build
 // asks for it.

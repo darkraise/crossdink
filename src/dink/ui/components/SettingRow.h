@@ -15,9 +15,12 @@ struct SettingRowProps {
   // The current value, formatted by the view. A toggle shows none; a value
   // too long for the row is cut, never the label.
   const char* valueText = nullptr;
-  // What a tap on a value or toggle row raises. A stepper raises
-  // Action::StepDown and Action::StepUp from its two buttons instead.
+  // What a tap on a value or toggle row raises. A stepper raises `stepDown`
+  // and `stepUp` from its two buttons instead.
   Action action = Action::ChangeSetting;
+  // What a stepper's two buttons raise.
+  Action stepDown = Action::StepDown;
+  Action stepUp = Action::StepUp;
   int16_t value = 0;
   uint8_t layer = 0;
   // A toggle that is on.

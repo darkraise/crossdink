@@ -25,6 +25,10 @@ inline constexpr int16_t kReaderMarginMax = 96;
 inline constexpr int16_t kReaderMarginDefault = 48;
 // A chapter heading wraps this far before it is cut.
 inline constexpr uint8_t kChapterHeadingLines = 2;
+// Line spacing, in hundredths of the text size.
+inline constexpr uint8_t kLineSpacingMin = 100;
+inline constexpr uint8_t kLineSpacingMax = 180;
+inline constexpr uint8_t kLineSpacingDefault = 130;
 inline constexpr int16_t kEdgeDeadBand = 24;
 
 // Keyboard keys are the one exception to the touch target: ten to a row.

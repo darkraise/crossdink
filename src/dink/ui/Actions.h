@@ -47,6 +47,15 @@ enum class Action : uint16_t {
   OpenTextSheet,
   OpenLight,
   OpenMore,
+  ChooseFont,
+  TextSizeDown,
+  TextSizeUp,
+  LineSpacingDown,
+  LineSpacingUp,
+  MarginDown,
+  MarginUp,
+  ToggleJustified,
+  ToggleThisBookOnly,
 };
 
 }  // namespace dink

@@ -17,7 +17,7 @@ int16_t stepper(Canvas& canvas, UiFrame& frame, fui::Rect content, const Setting
 
   IconButtonProps down;
   down.icon = IconId::Minus;
-  down.action = Action::StepDown;
+  down.action = props.stepDown;
   down.value = props.value;
   down.layer = props.layer;
   down.enabled = !props.atMin;
@@ -32,7 +32,7 @@ int16_t stepper(Canvas& canvas, UiFrame& frame, fui::Rect content, const Setting
 
   IconButtonProps up;
   up.icon = IconId::Plus;
-  up.action = Action::StepUp;
+  up.action = props.stepUp;
   up.value = props.value;
   up.layer = props.layer;
   up.enabled = !props.atMax;

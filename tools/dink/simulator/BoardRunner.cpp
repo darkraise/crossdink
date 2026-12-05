@@ -196,6 +196,24 @@ const char* actionName(Action action) {
       return "OpenLight";
     case Action::OpenMore:
       return "OpenMore";
+    case Action::ChooseFont:
+      return "ChooseFont";
+    case Action::TextSizeDown:
+      return "TextSizeDown";
+    case Action::TextSizeUp:
+      return "TextSizeUp";
+    case Action::LineSpacingDown:
+      return "LineSpacingDown";
+    case Action::LineSpacingUp:
+      return "LineSpacingUp";
+    case Action::MarginDown:
+      return "MarginDown";
+    case Action::MarginUp:
+      return "MarginUp";
+    case Action::ToggleJustified:
+      return "ToggleJustified";
+    case Action::ToggleThisBookOnly:
+      return "ToggleThisBookOnly";
   }
   return "?";
 }

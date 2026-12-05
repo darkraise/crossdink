@@ -74,6 +74,12 @@ constexpr Entry kStrings[] = {
     {"Light", "Đèn"},
     {"More", "Thêm"},
     {"Ch. %1", "Ch. %1"},
+    {"Line spacing", "Giãn dòng"},
+    {"Margins", "Lề"},
+    {"Justified", "Căn đều"},
+    {"Only this book", "Chỉ sách này"},
+    {"Applying...", "Đang áp dụng..."},
+    {"%1 px", "%1 px"},
 };
 
 static_assert(sizeof(kStrings) / sizeof(kStrings[0]) == static_cast<size_t>(StringId::Count), "one entry per StringId");
