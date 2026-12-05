@@ -69,8 +69,8 @@ Canvas::Canvas(const CanvasInit& init)
       fonts_(init.fonts),
       gray4_(init.gray4) {
   display_.setOrientation(orientation_);
-  const fui::Rect screen{0, 0, display_.logicalWidth(), display_.logicalHeight()};
-  target().fill(screen, fui::Paint::solid(fui::Color::White));
+  const fui::Rect whole{0, 0, display_.logicalWidth(), display_.logicalHeight()};
+  target().fill(whole, fui::Paint::solid(fui::Color::White));
 }
 
 fui::DrawTarget& Canvas::target() {

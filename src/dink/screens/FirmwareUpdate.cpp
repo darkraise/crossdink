@@ -20,7 +20,7 @@ using ui::StringId;
 
 constexpr FontRole kVersionRole = FontRole::Caption;
 
-void naming(char* out, size_t size, ui::Canvas& canvas, StringId pattern, const char* version) {
+void naming(char* out, size_t size, const ui::Canvas& canvas, StringId pattern, const char* version) {
   ui::formatQuoting(out, size, pattern, canvas.lang(), version, tokens::kQuotedTitleChars);
 }
 

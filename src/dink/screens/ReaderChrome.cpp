@@ -1,5 +1,8 @@
 #include "dink/screens/ReaderChrome.h"
 
+#include <iterator>
+#include <numeric>
+
 #include "dink/ui/Actions.h"
 #include "dink/ui/Basics.h"
 #include "dink/ui/DinkTokens.h"
@@ -112,10 +115,10 @@ void drawScrubberRow(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect row, cons
 // Each button is as wide as its label and an equal share of the room left,
 // so the longest label fits in either language.
 void drawButtons(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect row) {
-  int16_t labels = 0;
-  for (const BarButton& each : kButtons) {
-    labels = static_cast<int16_t>(labels + ui::textWidth(canvas, ui::tr(each.label, canvas.lang()), kButtonRole));
-  }
+  const int16_t labels = std::accumulate(
+      std::begin(kButtons), std::end(kButtons), int16_t{0}, [&canvas](int16_t sum, const BarButton& each) {
+        return static_cast<int16_t>(sum + ui::textWidth(canvas, ui::tr(each.label, canvas.lang()), kButtonRole));
+      });
   const int16_t share =
       static_cast<int16_t>((row.width - (kButtonCount - 1) * tokens::kTargetGap - labels) / kButtonCount);
 

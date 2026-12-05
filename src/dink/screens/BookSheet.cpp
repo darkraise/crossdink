@@ -1,5 +1,8 @@
 #include "dink/screens/BookSheet.h"
 
+#include <iterator>
+#include <numeric>
+
 #include "dink/ui/Actions.h"
 #include "dink/ui/Basics.h"
 #include "dink/ui/DinkTokens.h"
@@ -176,7 +179,9 @@ void drawBookSheet(ui::Canvas& canvas, ui::UiFrame& frame, const BookSheetState&
   // the details and the way back.
   int16_t body = 0;
   if (detailed) {
-    for (const Detail& each : details) body = static_cast<int16_t>(body + each.lines * kDetailLine);
+    body = std::accumulate(std::begin(details), std::end(details), body, [](int16_t sum, const Detail& each) {
+      return static_cast<int16_t>(sum + each.lines * kDetailLine);
+    });
     body = static_cast<int16_t>(body + tokens::kRowHeight);
   } else {
     for (const SheetAction& each : actions) {
