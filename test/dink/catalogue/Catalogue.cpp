@@ -11,6 +11,7 @@ const BoardDef* catalogue(uint16_t* count) {
     all.push_back(homeBoard());
     all.push_back(libraryBoard());
     all.push_back(readingPageBoard());
+    all.push_back(readerChromeBoard());
 #if defined(DINK_PROBE_BOARD)
     all.push_back(probeBoard());
 #endif

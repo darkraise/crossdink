@@ -184,6 +184,18 @@ const char* actionName(Action action) {
       return "RebuildIndex";
     case Action::CancelOpen:
       return "CancelOpen";
+    case Action::ToggleBookmark:
+      return "ToggleBookmark";
+    case Action::FindInBook:
+      return "FindInBook";
+    case Action::OpenContents:
+      return "OpenContents";
+    case Action::OpenTextSheet:
+      return "OpenTextSheet";
+    case Action::OpenLight:
+      return "OpenLight";
+    case Action::OpenMore:
+      return "OpenMore";
   }
   return "?";
 }

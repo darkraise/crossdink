@@ -70,6 +70,12 @@ enum class StringId : int16_t {
   MinutesLeft,
   CouldntOpenBook,
   BackToLibrary,
+  Contents,
+  Text,
+  Light,
+  More,
+  // "%1" is a chapter's number.
+  ChapterShort,
   Count
 };
 

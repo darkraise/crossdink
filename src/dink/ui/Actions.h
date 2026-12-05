@@ -41,6 +41,12 @@ enum class Action : uint16_t {
   RebuildIndex,
   // Stops a book that is still being opened.
   CancelOpen,
+  ToggleBookmark,
+  FindInBook,
+  OpenContents,
+  OpenTextSheet,
+  OpenLight,
+  OpenMore,
 };
 
 }  // namespace dink
