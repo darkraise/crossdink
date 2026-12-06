@@ -17,9 +17,6 @@ void formatPercent(char* out, size_t size, uint8_t percent);
 // A book's progress: "48%" for 480. 100% is shown only at the end.
 void formatProgress(char* out, size_t size, uint16_t permille);
 
-// A place in a book as the reader's bars name it: "71 %" for 710.
-void formatPlace(char* out, size_t size, uint16_t permille);
-
 // "21:04" for minute 1264 of the day.
 void formatClock(char* out, size_t size, uint16_t minuteOfDay);
 

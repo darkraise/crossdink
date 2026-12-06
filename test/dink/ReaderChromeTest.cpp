@@ -173,7 +173,7 @@ TEST(ReaderChrome, ShownNamesTheBookTheChapterAndThePlace) {
   ASSERT_NE(title, nullptr);
   EXPECT_FALSE(title->ellipsised);
   EXPECT_NE(labelWith(scene.record, "Ch. 1"), nullptr);
-  EXPECT_NE(labelWith(scene.record, "14 %"), nullptr);
+  EXPECT_NE(labelWith(scene.record, "14%"), nullptr);
   for (const dink::ui::StringId id :
        {dink::ui::StringId::Contents, dink::ui::StringId::Text, dink::ui::StringId::Light, dink::ui::StringId::More}) {
     EXPECT_TRUE(hasLabelOf(scene.record, id)) << dink::ui::tr(id, Lang::En);
@@ -225,7 +225,7 @@ TEST(ReaderChrome, ScrubbingShowsItsTarget) {
   Scene scene;
   openFrame(scene, *scrubbing, fui::InputSnapshot{});
   scene.frame->finish();
-  EXPECT_NE(labelWith(scene.record, "Ch. 9 · 71 %"), nullptr);
+  EXPECT_NE(labelWith(scene.record, "Ch. 9 · 71%"), nullptr);
 
   // At rest the scrubber names no target.
   const StateDef* shown = chromeState("shown");
@@ -233,7 +233,7 @@ TEST(ReaderChrome, ScrubbingShowsItsTarget) {
   Scene rest;
   openFrame(rest, *shown, fui::InputSnapshot{});
   rest.frame->finish();
-  EXPECT_EQ(labelWith(rest.record, "Ch. 9 · 71 %"), nullptr);
+  EXPECT_EQ(labelWith(rest.record, "Ch. 9 · 71%"), nullptr);
 
   // The state's own script holds a finger on the scrubber.
   const RenderResult shot = shotOf("reader-chrome", "scrubbing");
@@ -256,7 +256,7 @@ TEST(ReaderChrome, NoChaptersDropsTheChapterLabel) {
 
   EXPECT_TRUE(hasLabelOf(with.record, dink::ui::StringId::ChapterShort));
   EXPECT_FALSE(hasLabelOf(without.record, dink::ui::StringId::ChapterShort));
-  EXPECT_NE(labelWith(without.record, "14 %"), nullptr);
+  EXPECT_NE(labelWith(without.record, "14%"), nullptr);
 
   // The scrubber takes the label's room.
   const std::vector<fui::Rect> narrow = hitsOf(with.record, Action::Scrub);

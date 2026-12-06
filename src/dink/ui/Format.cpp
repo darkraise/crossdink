@@ -64,13 +64,6 @@ void formatProgress(char* out, size_t size, uint16_t permille) {
   formatPercent(out, size, static_cast<uint8_t>(permille / kPermillePerPercent));
 }
 
-void formatPlace(char* out, size_t size, uint16_t permille) {
-  Writer writer(out, size);
-  writer.number(permille / kPermillePerPercent, '\0', 1);
-  writer.put(' ');
-  writer.put('%');
-}
-
 void formatClock(char* out, size_t size, uint16_t minuteOfDay) {
   Writer writer(out, size);
   writer.number(minuteOfDay / kMinutesPerHour, '\0', kClockDigits);

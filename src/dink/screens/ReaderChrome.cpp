@@ -64,16 +64,16 @@ void drawTopBar(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect screen, fui::R
   ui::headerBar(canvas, frame, fui::Rect{body.x, bar.y, body.width, bar.height}, props);
 }
 
-// "Ch. 9 · 71 %", or the percentage alone in a book without chapters.
+// "Ch. 9 · 71%", or the percentage alone in a book without chapters.
 void formatScrubTarget(char* out, size_t size, ui::Lang lang, const ReaderChromeState& state) {
   if (state.scrubChapter == 0) {
-    ui::formatPlace(out, size, state.scrubPermille);
+    ui::formatProgress(out, size, state.scrubPermille);
     return;
   }
   char chapter[tokens::kTextBytes];
   ui::formatText(chapter, sizeof(chapter), StringId::ChapterShort, lang, state.scrubChapter);
   char place[tokens::kTextBytes];
-  ui::formatPlace(place, sizeof(place), state.scrubPermille);
+  ui::formatProgress(place, sizeof(place), state.scrubPermille);
   ui::formatPair(out, size, chapter, place);
 }
 
@@ -107,7 +107,7 @@ void drawScrubberRow(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect row, cons
   ui::sliderRow(canvas, frame, track, scrubber);
 
   char place[tokens::kTextBytes];
-  ui::formatPlace(place, sizeof(place), state.page.progressPermille);
+  ui::formatProgress(place, sizeof(place), state.page.progressPermille);
   ui::labelText(canvas, fui::Rect{static_cast<int16_t>(row.right() - kSideWidth), sideY, kSideWidth, sideHeight}, place,
                 kSideRole, Align::End, 1);
 }
