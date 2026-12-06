@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Build the simulator and open one board in its window. Nothing here writes
+# to a device.
+#
+#   tools/dink/sim <board> [--state NAME] [--theme light|night] [--lang en|vi] [--landscape]
+#   tools/dink/sim --list
+#
+# In the window: the mouse is a finger; Left and Right are PREV and NEXT, Up,
+# Down and the page keys the volume buttons, Enter and Space BOOT, Escape
+# HOME and P the power key. [ and ] show the previous and the next state, T
+# changes the theme, L the language, and S saves a PNG into build/dink/boards/.
+
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/env.sh" || exit 1
+cd "$DINK_ROOT" || exit 1
+
+BUILD=build/dink/sim
+
+if [ $# -eq 0 ]; then
+  echo "usage: tools/dink/sim <board> [--state NAME] [--theme light|night] [--lang en|vi] [--landscape]" >&2
+  echo "       tools/dink/sim --list" >&2
+  exit 2
+fi
+
+mkdir -p build/dink/logs
+log=build/dink/logs/sim-build.log
+if ! { cmake -S tools/dink/simulator -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release &&
+  cmake --build "$BUILD" --target dink-sim; } >"$log" 2>&1; then
+  tail -n 40 "$log"
+  echo "sim: the simulator did not build; the whole log is $log"
+  exit 1
+fi
+
+if [ "$1" = --list ]; then
+  exec "$BUILD/dink-sim" list
+fi
+exec "$BUILD/dink-sim" window "$@"

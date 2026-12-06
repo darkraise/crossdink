@@ -63,7 +63,8 @@ def base_stubs() -> dict[str, str]:
         "cmake": (
             'if [ "${1:-}" = --version ]; then echo "cmake version 3.31.2"; exit 0; fi\n'
             'echo "-- DINK_ZLIB=1.3.1"\n'
-            'echo "-- DINK_EXPAT=2.6.4"'
+            'echo "-- DINK_EXPAT=2.6.4"\n'
+            'echo "-- DINK_SDL2=2.30.9"'
         ),
         "ninja": "echo 1.12.1",
         "g++": 'if [ "${1:-}" = -dumpfullversion ]; then echo 13.3.0; fi',
@@ -286,6 +287,33 @@ class SetupCheckTest(unittest.TestCase):
         result = Fixture(self).setup("--check")
         self.assertEqual(ok_lines(result.stdout, "libpcre"), ["setup: libpcre libpcre.so.3 ok"])
 
+    def test_sdl2_is_verified_on_windows(self):
+        result = Fixture(self, platform="windows").setup("--check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("setup: sdl2 2.30.9 ok", result.stdout.splitlines())
+
+        def cmake(sdl2_line: str) -> dict[str, str]:
+            bodies = base_stubs()
+            bodies["cmake"] = bodies["cmake"].replace('echo "-- DINK_SDL2=2.30.9"', sdl2_line)
+            return bodies
+
+        cases = [
+            ("missing", ":", "setup: sdl2 missing — expected found by CMake find_package(SDL2)"),
+            ("another_major", 'echo "-- DINK_SDL2=3.2.0"', "setup: sdl2 3.2.0 — expected major version 2"),
+        ]
+        for name, sdl2_line, line in cases:
+            with self.subTest(name):
+                result = Fixture(self, platform="windows", stub_bodies=cmake(sdl2_line)).setup("--check")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                failing = [text for text in result.stdout.splitlines() if "expected" in text]
+                self.assertEqual(failing, [line])
+
+        for name, bodies in (("linux_without", cmake(":")), ("linux_with", base_stubs())):
+            with self.subTest(name):
+                result = Fixture(self, stub_bodies=bodies).setup("--check")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("sdl2", result.stdout)
+
     def test_check_mutates_nothing(self):
         bodies = base_stubs()
         for installer in ("winget", "pacman", "apt-get"):
@@ -381,6 +409,31 @@ class SetupInstallTest(unittest.TestCase):
                 self.assertEqual([c for c in fixture.calls("uv") if c.split()[:2] == ["pip", "install"]], [])
                 for item in ITEMS:
                     self.assertEqual(len(ok_lines(second.stdout, item)), 1, f"{item}:\n{second.stdout}")
+
+    def test_sdl2_package_is_installed(self):
+        fixture = Fixture(self, platform="windows", stub_bodies=stateful_stubs(), venv=False)
+        result = fixture.setup()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        installs = [call.split() for call in fixture.calls("pacman")]
+        self.assertTrue(installs)
+        for call in installs:
+            self.assertIn("mingw-w64-ucrt-x86_64-SDL2", call)
+
+        # Host tools that are complete but for SDL2 are still a reason to install.
+        bodies = stateful_stubs()
+        bodies["cmake"] = (
+            'if [ "${1:-}" = --version ]; then echo "cmake version 3.31.2"; exit 0; fi\n'
+            'echo "-- DINK_ZLIB=1.3.1"\n'
+            'echo "-- DINK_EXPAT=2.6.4"\n'
+            'if [ -e "$DINK_STUB_DIR/host.done" ]; then echo "-- DINK_SDL2=2.30.9"; fi'
+        )
+        for name in ("ninja", "g++"):
+            bodies[name] = base_stubs()[name]
+        fixture = Fixture(self, platform="windows", stub_bodies=bodies, venv=False)
+        result = fixture.setup()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(fixture.calls("pacman"))
+        self.assertIn("setup: sdl2 2.30.9 ok", result.stdout.splitlines())
 
     def test_nothing_is_installed_when_the_venv_cannot_be_created(self):
         bodies = stateful_stubs()

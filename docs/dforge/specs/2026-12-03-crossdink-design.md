@@ -174,11 +174,11 @@ simulator is the reference.
 |---|---|
 | Library index | A background task builds an append-friendly index: folder listing first (titles from filenames, shown immediately), then metadata and covers filled in batches. Unchanged folders are skipped by modification time and entry count. A transfer inserts one record. Counts are 32-bit. An interrupted build resumes |
 | SD card | Keep 4-bit at 40 MHz, add automatic fallback to 20 MHz then 1-bit on CRC or timeout errors, and a write-verify soak test before trusting it (the vendor runs 20 MHz; CrossMux saw 4-bit write failures) |
-| Rendering | UI chrome is pure black and white so it can use the fastest waveform; gray is reserved for covers, images and reader text anti-aliasing |
+| Rendering | UI chrome is black and white with anti-aliased edges (owner, 2026-12-04): a screen shows its 1-bit frame first on the fastest waveform, then settles to 16 levels (about 0.4 s on the stock firmware), where chrome text and rounded corners keep the gray of their edges; gray as a fill stays reserved for covers, images and reader text anti-aliasing |
 | Refresh | A policy table per screen type decides fast, cleaning or full refresh. The unit's VCOM is read and used. Waveform profiles follow the vendor's Clear, Balanced and Fast |
 | Touch | Sampled on its own task with timestamps; gestures are recognised in one place; a screen change drops queued input |
 | Power | Three states: awake-idle (lowest safe clock, slow touch polling between interactions), standby (light sleep with rails parked, instant wake, only after the vendor's S31 sleep fixes are ported and proven), power-off after a timeout (cold boot straight to the page). Charger configured as the vendor does |
-| Fonts | Vector fonts rendered at true size for 297 PPI. Bundled: Literata (serif) and Be Vietnam Pro (sans), both Open Font License with full Vietnamese coverage. User fonts from SD stay supported |
+| Fonts | Vector fonts rendered at true size for 297 PPI. Bundled: Literata (serif) and Bitter (interface, owner 2026-12-04), both Open Font License with Vietnamese coverage. User fonts from SD stay supported |
 | Audio (later) | Port the SDK's existing audio driver from the S3 Metalio to the Plus pins. Text-to-speech starts with a feasibility spike, because no offline engine exists in any firmware studied |
 | Crash safety | Keep the crash report screen, enable the unused coredump partition, add a task watchdog on the UI and index tasks, and a boot-loop guard that falls back to Home |
 
@@ -262,8 +262,8 @@ assignments can be changed in Settings; these are the defaults.
 │            [ Continue reading ]  │    │ ├──┤ Neuromancer                 │
 │                                  │    │ │  │ William Gibson         New  │
 │ Reading (4)                 All ›│    │ ├──┤ ...                         │
-│ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐  │    │                                  │
-│ │     │ │     │ │     │ │     │  │    │ Indexing 1,240 of 5,012 ·  ‹ 3/84 ›│
+│ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐  │    │ Indexing 1,240 of 5,012          │
+│ │     │ │     │ │     │ │     │  │    │                         ‹ 3/84 › │
 │ │ 62% │ │ 14% │ │  9% │ │  3% │  │    ├──────────────────────────────────┤
 │ └─────┘ └─────┘ └─────┘ └─────┘  │    │  Home   LIBRARY   Stats  Settings│
 │ Recently added                 › │    └──────────────────────────────────┘
@@ -304,10 +304,13 @@ statements and state matrices.
 #### UI
 
 - **UI-1** — Design tokens: one token file defines sizes (8.2), black and white chrome
-  colours, the two bundled font families, and focus ring style. No screen uses a raw value.
+  colours, the chrome smoothing switch, the two bundled font families, and focus ring
+  style. No screen uses a raw value.
 - **UI-2** — Component set on FreeInkUI: status strip, tab bar, hero book card, cover tile,
   book row, segmented filter, pager, sheet, slider row, setting row, toast, inline progress,
-  empty-state block. Every screen is built only from these.
+  empty-state block, button, header bar, confirm dialog, and search field with keyboard.
+  Every screen is built only from these and from four basics that carry no interaction
+  (text label, rule, icon, image).
 - **UI-3** — Home: status strip, hero card for the current book, Reading shelf, Recently
   added shelf, tab bar, as wireframed in 8.5.
 - **UI-4** — Library: heading with search, four-way filter, sort and view controls, paged
@@ -323,7 +326,8 @@ statements and state matrices.
 - **UI-10** — System screens: first-run setup (language, font, tap-zone hand), sleep screen
   (current cover with progress, or a chosen image), no SD card, low battery, crash report,
   firmware update.
-- **UI-11** — Themes: Light and Night (inverted) for every screen; chrome is 1-bit in both.
+- **UI-11** — Themes: Light and Night (inverted) for every screen; in both, chrome is black
+  and white, solid in the 1-bit frame and with smoothed edges in the settled 16-level frame.
 - **UI-12** — State boards: one board per screen in UI-3 to UI-10 showing every state,
   rendered by the host simulator at 684×1216.
 
@@ -367,7 +371,7 @@ statements and state matrices.
 
 | ID | Promise |
 |---|---|
-| OP-1 | Built screens match their state boards in components, tokens, hierarchy and copy; pixel offsets may differ |
+| OP-1 | Built screens match their state boards in components, tokens, hierarchy and copy. A board is rendered from the same view as the built screen, so a pixel difference on an approved board is a failed check until the owner approves it |
 | OP-2 | Proven at 684×1216 portrait for all screens and 1216×684 landscape for the reading page, in Light and Night |
 | OP-3 | Proven with the worst-case dataset: 5,000 books, 120-character titles, Vietnamese and English mixed, books with no cover and no metadata, a 3 MB single-chapter book, an empty SD card |
 | OP-4 | Every flow walked by touch only and by keys only, in the simulator and on the device |

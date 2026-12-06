@@ -222,7 +222,14 @@ if apply_baseline and unlisted:
     sys.exit(1)
 EOF
   [ ! -s "$WORK/ctest-exclude.txt" ] || exclude=(-E "$(tr -d '\r\n' <"$WORK/ctest-exclude.txt")")
-  (cd "$build" && ctest --output-on-failure -j 8 "${exclude[@]}")
+  (cd "$build" && ctest --output-on-failure -j 8 "${exclude[@]}") || return 1
+  # Crossdink's own tests: no baseline entry applies, so any failure fails the step.
+  [ -e "$TREE/test/dink/CMakeLists.txt" ] || return 0
+  build="$TREE/build/dink/test-dink"
+  cmake -S "$TREE/test/dink" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    "-DPython3_EXECUTABLE=$interpreter" || return 1
+  cmake --build "$build" || return 1
+  (cd "$build" && ctest --output-on-failure -j 8)
 }
 
 audit_fail() {
