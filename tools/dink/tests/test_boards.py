@@ -48,7 +48,7 @@ case "${1:-}" in
 esac
 """
 
-CLEAN = {"targets": [], "imageRects": [], "textRects": [], "truncatedLabels": [], "labels": [],
+CLEAN = {"targets": [], "droppedTargets": 0, "imageRects": [], "textRects": [], "truncatedLabels": [], "labels": [],
          "pager": False, "scrollIndicator": False}
 
 
@@ -218,7 +218,9 @@ class Approve(BoardsTest):
         layered = dict(CLEAN, targets=[target(0, 0, 104, 104), target(50, 50, 104, 104, layer=1)])
         narrow_key = dict(CLEAN, targets=[target(0, 0, 60, 104, key=True), target(60, 0, 64, 104, key=True)])
         short_key = dict(CLEAN, targets=[target(0, 0, 64, 103, key=True)])
+        dropped = dict(CLEAN, droppedTargets=1)
         cases = [("a truncated label", truncated, 1), ("a small target", small, 1), ("two close targets", close, 2),
+                 ("a dropped target", dropped, 1),
                  ("a narrow key", narrow_key, 1), ("a short key", short_key, 1)]
         for name, record, failures in cases:
             with self.subTest(name):

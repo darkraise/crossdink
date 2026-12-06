@@ -70,7 +70,7 @@ void drawStatus(ui::Canvas& canvas, fui::Rect line, const BookSheetState& state)
     ui::labelText(canvas, line, progress, kStatusRole, Align::Start, 1);
     return;
   }
-  char lastRead[tokens::kTextBytes];
+  char lastRead[tokens::kMessageBytes];
   ui::formatQuoting(lastRead, sizeof(lastRead), StringId::LastRead, canvas.lang(), state.lastRead,
                     tokens::kQuotedTitleChars);
   char status[tokens::kMessageBytes];

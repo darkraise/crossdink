@@ -66,7 +66,7 @@ std::string toJson(const Record& record) {
     appendBool(out, target.key);
     out += '}';
   }
-  out += "],\"imageRects\":";
+  out += "],\"droppedTargets\":" + std::to_string(record.droppedTargets) + ",\"imageRects\":";
   appendRects(out, record.imageRects);
   out += ",\"textRects\":";
   appendRects(out, record.textRects);

@@ -189,8 +189,9 @@ def gap_between(a: list[int], b: list[int]) -> int:
 
 
 def record_failures(record: dict) -> int:
-    """One per truncated label and one per target that is too small or too close to another."""
-    failures = len(record["truncatedLabels"])
+    """One per truncated label, one per target that is too small or too close to another, and one per
+    target the frame dropped."""
+    failures = len(record["truncatedLabels"]) + record["droppedTargets"]
     targets = record["targets"]
     for index, target in enumerate(targets):
         _, _, width, height = target["hit"]

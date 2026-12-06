@@ -668,11 +668,15 @@ class Lint(unittest.TestCase):
     def test_a10_screens_call_no_drawing_primitive(self):
         control = lint({"src/dink/screens/Ok.cpp": "void f() { drawButton(c, r, p); }" + chr(10)})
         self.assertEqual(control.returncode, 0, output(control))
-        for call in ("canvas.fill(r)", "target->text(r)", "canvas.stroke(r)", "canvas.line(a, b)", "canvas.image(r)"):
+        for call in ("canvas.fill(r)", "target->text(r)", "canvas.stroke(r)", "canvas.line(a, b)", "canvas.image(r)",
+                     "canvas.triangle(a, b, c)", "canvas.bitmap(r)", "canvas.readingText(r)", "canvas.cover(r)"):
             with self.subTest(call=call):
                 done = lint({"src/dink/screens/Bad.cpp": "void f() { " + call + "; }" + chr(10)})
                 self.assertNotEqual(done.returncode, 0, output(done))
                 self.assertIn("src/dink/screens/Bad.cpp", output(done))
+        real = subprocess.run([sys.executable, str(REPO / LINT), "--root", str(REPO)], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=600)
+        self.assertEqual(real.returncode, 0, output(real))
 
     def test_a17_pager_not_scroll_and_no_time_input(self):
         paged = 0
@@ -988,10 +992,13 @@ class Surface(unittest.TestCase):
         fonts = sorted(p.name for p in folder.iterdir() if p.suffix.lower() in (".ttf", ".otf", ".woff", ".woff2"))
         self.assertEqual(fonts, ["Bitter-wght.ttf", "Literata-Regular.ttf"])
         names = [p.name for p in folder.iterdir()]
+        licences = []
         for family in ("Bitter", "Literata"):
             licence = [n for n in names if "OFL" in n and family in n]
             self.assertEqual(len(licence), 1, names)
             self.assertIn("SIL OPEN FONT LICENSE", (folder / licence[0]).read_text(encoding="utf-8", errors="replace").upper())
+            licences += licence
+        self.assertEqual(sorted(names), sorted(fonts + licences), names)
 
 
 if __name__ == "__main__":

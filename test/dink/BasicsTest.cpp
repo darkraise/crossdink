@@ -255,6 +255,7 @@ TEST(Record, JsonListsEveryField) {
   target.layer = 1;
   target.key = true;
   record.targets.push_back(target);
+  record.droppedTargets = 2;
   record.imageRects.push_back(fui::Rect{5, 6, 7, 8});
   record.truncatedLabels.push_back(4);
   ui::RecordedLabel label;
@@ -269,13 +270,14 @@ TEST(Record, JsonListsEveryField) {
 
   EXPECT_EQ(ui::toJson(record),
             "{\"targets\":[{\"hit\":[1,2,104,105],\"action\":7,\"value\":-3,\"layer\":1,\"key\":true}],"
-            "\"imageRects\":[[5,6,7,8]],\"textRects\":[],\"truncatedLabels\":[4],"
+            "\"droppedTargets\":2,\"imageRects\":[[5,6,7,8]],\"textRects\":[],\"truncatedLabels\":[4],"
             "\"labels\":[{\"rect\":[9,10,11,12],\"stringId\":4,\"text\":\"S\xE1\xBB\x91 "
             "\\\"\xC4\x90\xE1\xBB\x8F\\\"\\u000a\","
             "\"lines\":2,\"ellipsised\":true,\"missingGlyphs\":1}],\"pager\":true,\"scrollIndicator\":false}\n");
-  EXPECT_EQ(ui::toJson(ui::Record{}),
-            "{\"targets\":[],\"imageRects\":[],\"textRects\":[],\"truncatedLabels\":[],\"labels\":[],"
-            "\"pager\":false,\"scrollIndicator\":false}\n");
+  EXPECT_EQ(
+      ui::toJson(ui::Record{}),
+      "{\"targets\":[],\"droppedTargets\":0,\"imageRects\":[],\"textRects\":[],\"truncatedLabels\":[],\"labels\":[],"
+      "\"pager\":false,\"scrollIndicator\":false}\n");
 }
 
 TEST(Basics, ATargetTheFrameHasNoRoomForIsCountedNotRecorded) {
