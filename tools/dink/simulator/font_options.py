@@ -59,7 +59,7 @@ def expand(parser: configparser.ConfigParser, value: str, seen=()) -> str:
     def replace(match: re.Match) -> str:
         section, name = match.group(1), match.group(2)
         # ${sysenv.X} and ${platformio.X} name no build flag.
-        return option(parser, section, name) if parser.has_section(section) and section not in seen else ""
+        return option(parser, section, name, seen) if parser.has_section(section) and section not in seen else ""
 
     return REFERENCE.sub(replace, value)
 

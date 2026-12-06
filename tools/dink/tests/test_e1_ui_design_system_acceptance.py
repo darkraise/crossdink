@@ -925,6 +925,22 @@ class Surface(unittest.TestCase):
                 self.assertIn(listed, output(done))
                 self.assertEqual(list(out.rglob("*.png")), [])
 
+    def test_a3_missing_bundled_font_exits_non_zero_and_names_the_file(self):
+        for missing in ("Bitter-wght.ttf", "Literata-Regular.ttf"):
+            with self.subTest(missing=missing):
+                fonts = QA / "fonts-without-one"
+                out = QA / "missing-font"
+                for folder in (fonts, out):
+                    shutil.rmtree(folder, ignore_errors=True)
+                shutil.copytree(REPO / "src/dink/assets/fonts", fonts)
+                (fonts / missing).unlink()
+                out.mkdir(parents=True)
+                done = bash('source tools/dink/env.sh && DINK_FONT_DIR="$1" exec "${@:2}"',
+                            args=[str(fonts), str(REPO / SIM), "render", "--out", str(out), "--board", "home"])
+                self.assertNotEqual(done.returncode, 0, output(done))
+                self.assertIn(missing, output(done))
+                self.assertEqual(list(out.rglob("*.png")), [])
+
     def test_a26_firmware_budget_hooks_and_submodule(self):
         firmware = REPO / "build/dink/firmware/firmware.bin"
         if not firmware.is_file():

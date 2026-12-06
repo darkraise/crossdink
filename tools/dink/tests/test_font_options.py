@@ -56,6 +56,14 @@ class FontOptions(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines(),
                          ["FREEINK_FONT_ENABLE_AUTOHINT=1", "FREEINK_FONT_ENABLE_CFF=1"])
 
+    def test_sections_that_name_each_other_end(self):
+        circular = INI.replace("  -DOTHER=1", "  -DOTHER=1\n  ${base.build_flags}\n  -DFREEINK_FONT_ENABLE_SBIX=1")
+        self.ini.write_text(circular, encoding="utf-8", newline="\n")
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(),
+                         ["FREEINK_FONT_ENABLE_AUTOHINT=1", "FREEINK_FONT_ENABLE_CFF=1", "FREEINK_FONT_ENABLE_SBIX=1"])
+
     def test_own_flags_referencing_another_section(self):
         self.ini.write_text(INI.replace("extends = base\n", "extends = base\nbuild_flags =\n  ${base.build_flags}\n"
                                         "  -DFREEINK_FONT_ENABLE_CFF=0\n"), encoding="utf-8", newline="\n")

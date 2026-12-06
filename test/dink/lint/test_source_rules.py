@@ -12,6 +12,7 @@ class Rules(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
+        (self.root / "src/dink").mkdir(parents=True)
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -46,6 +47,26 @@ class Rules(unittest.TestCase):
     def test_empty_tree_passes(self):
         self.assertEqual(self.lint(), (0, []))
 
+    def test_a_root_without_the_sources_fails(self):
+        (self.root / "src/dink").rmdir()
+        self.write("tools/dink/simulator/X.cpp", "int x;\n")
+        self.assertEqual(self.lint(), (1, ["source-rules: no-sources: src/dink:1"]))
+
+    def test_a_file_that_is_not_utf8_fails(self):
+        path = self.root / "src/dink/ui/X.cpp"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"int a = 1;  // caf\xe9\n")
+        self.assertEqual(self.lint(), (1, ["source-rules: encoding: src/dink/ui/X.cpp:1"]))
+
+    def test_comments_and_raw_strings(self):
+        self.assert_passes("src/dink/screens/X.cpp", "/* float 104 */\nint w = 2;\n")
+        self.assert_passes("src/dink/screens/X.cpp", 'constexpr const char* kText = R"(float 3)";\n')
+        self.assert_passes("src/dink/screens/X.cpp", 'constexpr const char* kText = R"x(a )" float 104)x";\n')
+        self.assert_fails("src/dink/screens/X.cpp", "/* one\n   two 104\n   three */\nfloat y;\n", "float", line=4)
+        self.assert_fails(
+            "src/dink/screens/X.cpp", 'constexpr const char* kText = R"(a\nb 104)";\nint w = 3;\n', "raw-value", line=3
+        )
+
     def test_raw_value(self):
         self.assert_fails("src/dink/screens/X.cpp", "int w = 3;\n", "raw-value")
         self.assert_passes("src/dink/screens/X.cpp", "int w = 2;\n")
@@ -65,7 +86,7 @@ class Rules(unittest.TestCase):
 
     def test_only_source_files_are_read(self):
         self.assert_passes("src/dink/screens/notes.md", "int w = 3;\n")
-        self.assert_passes("src/dink/assets/fonts/SOURCES.md", "float 104\n")
+        self.assert_passes("src/dink/assets/FONT-SOURCES.md", "float 104\n")
 
     def test_forbidden_constructs(self):
         self.assert_fails("src/dink/ui/X.h", "#include <Arduino.h>\n", "include")
@@ -155,7 +176,7 @@ class Rules(unittest.TestCase):
         self.assert_passes("src/dink/ui/Looking.h", "// not the look round\n")
 
         fonts = "src/dink/assets/fonts"
-        for name in ("Bitter-wght.ttf", "Literata-Regular.ttf", "OFL-Bitter.txt", "SOURCES.md"):
+        for name in ("Bitter-wght.ttf", "Literata-Regular.ttf", "OFL-Bitter.txt"):
             self.write(f"{fonts}/{name}", "")
         self.assertEqual(self.lint(), (0, []))
         self.write(f"{fonts}/BeVietnamPro-Regular.ttf", "")

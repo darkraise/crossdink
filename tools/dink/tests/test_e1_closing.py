@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 from tools.dink.tests import stubs
 
 REPO = Path(__file__).resolve().parents[3]
@@ -72,19 +74,17 @@ class Closing(unittest.TestCase):
         self.assertEqual([line for line in boards if line.startswith("Tier")], [])
 
     def test_ci_uploads_boards_on_failure(self):
-        workflow = (REPO / ".github/workflows/dink-ci.yml").read_text(encoding="utf-8")
-        job = re.search(r"(?ms)^  check:\n(.*?)(?=^  \w[\w-]*:\n|\Z)", workflow)
-        self.assertIsNotNone(job)
-        steps = re.split(r"(?m)^      - ", job.group(1))
+        workflow = yaml.safe_load((REPO / ".github/workflows/dink-ci.yml").read_text(encoding="utf-8"))
+        steps = workflow["jobs"]["check"]["steps"]
         uploads = [step for step in steps
-                   if step.startswith("if: failure()\n") and "uses: actions/upload-artifact@" in step
-                   and re.search(r"(?m)^\s+path: build/dink/boards$", step)]
-        self.assertEqual(len(uploads), 1, job.group(1))
+                   if step.get("if") == "failure()" and step.get("uses", "").startswith("actions/upload-artifact@")
+                   and step.get("with", {}).get("path") == "build/dink/boards"]
+        self.assertEqual(len(uploads), 1, steps)
 
     def test_fonts_folder_holds_only_what_roles_name(self):
         self.assertEqual(
             sorted(path.name for path in FONTS.iterdir()),
-            ["Bitter-wght.ttf", "Literata-Regular.ttf", "OFL-Bitter.txt", "OFL-Literata.txt", "SOURCES.md"],
+            ["Bitter-wght.ttf", "Literata-Regular.ttf", "OFL-Bitter.txt", "OFL-Literata.txt"],
         )
         loader = (REPO / "tools/dink/simulator/FontLoader.h").read_text(encoding="utf-8")
         named = set(re.findall(r'inline constexpr char k\w+File\[\] = "([^"]+)";', loader))

@@ -232,7 +232,7 @@ def resolves(root, path, quoted, name):
 
 
 def check_file(root, path, relative):
-    raw = path.read_text(encoding="utf-8", errors="replace")
+    raw = path.read_text(encoding="utf-8")
     with_literals = strip(raw, literals=False)
     code = strip(raw, literals=True)
     name = path.name
@@ -284,6 +284,10 @@ def main():
     parser.add_argument("--root", required=True, help="the repository root")
     args = parser.parse_args()
     root = Path(args.root).resolve()
+    # A root that holds no Crossdink source is a wrong root, not a clean tree.
+    if not (root / "src/dink").is_dir():
+        print("source-rules: no-sources: src/dink:1")
+        return 1
 
     failed = False
     for scanned in SCANNED_ROOTS:
@@ -294,7 +298,11 @@ def main():
             if path.suffix not in SOURCE_SUFFIXES or not path.is_file():
                 continue
             relative = path.relative_to(root).as_posix()
-            for line, rule in check_file(root, path, relative):
+            try:
+                found = check_file(root, path, relative)
+            except UnicodeDecodeError:
+                found = [(1, "encoding")]
+            for line, rule in found:
                 print(f"source-rules: {rule}: {relative}:{line}")
                 failed = True
     for relative in LOOK_LEFTOVERS:

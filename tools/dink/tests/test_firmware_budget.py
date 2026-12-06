@@ -47,6 +47,13 @@ class Budget(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
 
+    def test_baseline_that_is_no_number_fails(self):
+        self.baseline.write_text("about 6 MB\n", encoding="utf-8")
+        result = self.run_script(1000)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertTrue(result.stderr.startswith("budget: "), result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 # Bundled font sources
 
-Every file in this folder is licensed under the SIL Open Font License 1.1.
+Every file in `fonts/` is licensed under the SIL Open Font License 1.1.
 The licence texts are `OFL-Bitter.txt` and `OFL-Literata.txt`.
 `Bitter-wght.ttf` is Google Fonts' `Bitter[wght].ttf` under another file
 name, its bytes unchanged: one file that holds every weight.
