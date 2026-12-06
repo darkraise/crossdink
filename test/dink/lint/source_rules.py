@@ -284,9 +284,9 @@ def main():
     parser.add_argument("--root", required=True, help="the repository root")
     args = parser.parse_args()
     root = Path(args.root).resolve()
-    # A root that holds no Crossdink source is a wrong root, not a clean tree.
-    if not (root / "src/dink").is_dir():
-        print("source-rules: no-sources: src/dink:1")
+    # A root that holds none of the scanned folders is a wrong root, not a clean tree.
+    if not any((root / scanned).is_dir() for scanned in SCANNED_ROOTS):
+        print("source-rules: no-sources: .:1")
         return 1
 
     failed = False

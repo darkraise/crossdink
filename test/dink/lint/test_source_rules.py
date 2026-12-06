@@ -49,8 +49,13 @@ class Rules(unittest.TestCase):
 
     def test_a_root_without_the_sources_fails(self):
         (self.root / "src/dink").rmdir()
-        self.write("tools/dink/simulator/X.cpp", "int x;\n")
-        self.assertEqual(self.lint(), (1, ["source-rules: no-sources: src/dink:1"]))
+        self.write("docs/X.cpp", "float x;\n")
+        self.assertEqual(self.lint(), (1, ["source-rules: no-sources: .:1"]))
+
+    def test_one_scanned_folder_is_enough(self):
+        (self.root / "src/dink").rmdir()
+        self.assert_fails("tools/dink/simulator/X.cpp", "float x;\n", "float")
+        self.assert_fails("test/dink/X.cpp", "double x;\n", "float")
 
     def test_a_file_that_is_not_utf8_fails(self):
         path = self.root / "src/dink/ui/X.cpp"
