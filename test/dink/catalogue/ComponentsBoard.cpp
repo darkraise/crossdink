@@ -279,6 +279,39 @@ void drawSettings(ui::Canvas& canvas, ui::UiFrame& frame, const Fixtures&) {
   ui::settingRow(canvas, frame, rowAt(2), size);
 }
 
+// Every kind of row when it cannot be used, with a toggle off and one on.
+void drawSettingsDisabled(ui::Canvas& canvas, ui::UiFrame& frame, const Fixtures&) {
+  page(canvas, "Setting row");
+  ui::SettingRowProps font;
+  font.label = ui::StringId::Font;
+  font.valueText = "Literata";
+  font.enabled = false;
+  ui::settingRow(canvas, frame, rowAt(0), font);
+
+  ui::SettingRowProps hand;
+  hand.label = ui::StringId::LeftHandedLayout;
+  hand.kind = ui::SettingKind::Toggle;
+  hand.value = 1;
+  hand.enabled = false;
+  ui::settingRow(canvas, frame, rowAt(1), hand);
+
+  ui::SettingRowProps justified;
+  justified.label = ui::StringId::Justified;
+  justified.kind = ui::SettingKind::Toggle;
+  justified.checked = true;
+  justified.value = 2;
+  justified.enabled = false;
+  ui::settingRow(canvas, frame, rowAt(2), justified);
+
+  ui::SettingRowProps size;
+  size.label = ui::StringId::TextSize;
+  size.kind = ui::SettingKind::Stepper;
+  size.valueText = "44 px";
+  size.value = 3;
+  size.enabled = false;
+  ui::settingRow(canvas, frame, rowAt(3), size);
+}
+
 // --- Inline progress
 
 constexpr fui::Rect kProgressRect{kLeft, kTop, kBodyWidth, tokens::kTouchTarget};
@@ -497,6 +530,7 @@ constexpr StateDef kStates[] = {
     DINK_STATE("setting-row-pressed", 0, kPressRow, (drawSettings<false, false>)),
     DINK_PLAIN("setting-row-checked", 0, (drawSettings<true, false>)),
     DINK_PLAIN("setting-row-disabled-at-limit", 0, (drawSettings<false, true>)),
+    DINK_PLAIN("setting-row-disabled", 0, drawSettingsDisabled),
 
     DINK_PLAIN("inline-progress-default", kPopulated, drawProgress),
     DINK_STATE("inline-progress-cancel-focus", 0, kFocusFirst, drawProgress),

@@ -268,3 +268,57 @@ TEST(TextSheet, PageStaysVisibleAboveTheSheet) {
   EXPECT_EQ(differing, 0u);
   EXPECT_GT(ink, 0u);
 }
+
+namespace {
+
+size_t liveOnTheSheet(const dink::ui::Record& record, Action except) {
+  size_t live = 0;
+  for (const auto& target : record.targets) {
+    if (target.layer == tokens::kOverlayLayer && target.action != static_cast<uint16_t>(except)) ++live;
+  }
+  return live;
+}
+
+dink::ui::Record recordOfSheet(const dink::TextSheetState& state) {
+  Scene scene;
+  scene.input = fui::InputSnapshot{};
+  scene.frame =
+      std::make_unique<dink::ui::UiFrame>(scene.canvas->target(), scene.device, scene.input, scene.interactions);
+  scene.record = dink::ui::Record{};
+  dink::drawTextSheet(*scene.canvas, *scene.frame, state);
+  scene.frame->finish();
+  return scene.record;
+}
+
+}  // namespace
+
+TEST(TextSheet, ApplyingLeavesOnlyCancelLive) {
+  const StateDef* applying = sheetState("applying");
+  const StateDef* open = sheetState("open");
+  ASSERT_NE(applying, nullptr);
+  ASSERT_NE(open, nullptr);
+  EXPECT_GT(liveOnTheSheet(recordOf(*open), Action::Cancel), 0u);
+
+  const dink::ui::Record busy = recordOf(*applying);
+  EXPECT_EQ(hitsOf(busy, Action::Cancel).size(), 1u);
+  EXPECT_EQ(liveOnTheSheet(busy, Action::Cancel), 0u);
+  // The settings are still named and still show their values.
+  for (const StringId id : {StringId::Font, StringId::TextSize, StringId::LineSpacing, StringId::Margins,
+                            StringId::Justified, StringId::OnlyThisBook}) {
+    EXPECT_NE(labelOf(busy, id), nullptr) << dink::ui::tr(id, Lang::En);
+  }
+}
+
+TEST(TextSheet, ApplyingStopsTheFontPagerToo) {
+  dink::TextSheetState state;
+  state.fontName = "Literata";
+  state.font = 3;
+  state.fontCount = 12;
+  EXPECT_EQ(hitsOf(recordOfSheet(state), Action::PagePrev).size(), 1u);
+  EXPECT_EQ(hitsOf(recordOfSheet(state), Action::PageNext).size(), 1u);
+
+  state.applying = true;
+  const dink::ui::Record busy = recordOfSheet(state);
+  EXPECT_EQ(liveOnTheSheet(busy, Action::Cancel), 0u);
+  EXPECT_NE(labelOf(busy, StringId::PageOf), nullptr);
+}

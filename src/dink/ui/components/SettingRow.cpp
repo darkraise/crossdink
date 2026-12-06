@@ -20,7 +20,7 @@ int16_t stepper(Canvas& canvas, UiFrame& frame, fui::Rect content, const Setting
   down.action = props.stepDown;
   down.value = props.value;
   down.layer = props.layer;
-  down.enabled = !props.atMin;
+  down.enabled = props.enabled && !props.atMin;
   iconButton(canvas, frame, fui::Rect{x, y, tokens::kIconButton, tokens::kIconButton}, down);
 
   if (props.valueText != nullptr) {
@@ -35,7 +35,7 @@ int16_t stepper(Canvas& canvas, UiFrame& frame, fui::Rect content, const Setting
   up.action = props.stepUp;
   up.value = props.value;
   up.layer = props.layer;
-  up.enabled = !props.atMax;
+  up.enabled = props.enabled && !props.atMax;
   iconButton(canvas, frame,
              fui::Rect{static_cast<int16_t>(content.right() - tokens::kIconButton), y, tokens::kIconButton,
                        tokens::kIconButton},
@@ -44,8 +44,9 @@ int16_t stepper(Canvas& canvas, UiFrame& frame, fui::Rect content, const Setting
 }
 
 // The toolkit's switch at the right end of `content`, in the row's two
-// colours; it is given no action.
-void toggle(UiFrame& frame, fui::Rect content, bool checked, Tone tone, Tone ground) {
+// colours; it is given no action. Not enabled, its track is a thin outline
+// that is never filled, and the knob alone says whether it is on.
+void toggle(UiFrame& frame, fui::Rect content, bool checked, bool enabled, Tone tone, Tone ground) {
   fui::ToggleProps props;
   props.checked = checked;
   props.width = tokens::kToggleWidth;
@@ -53,12 +54,12 @@ void toggle(UiFrame& frame, fui::Rect content, bool checked, Tone tone, Tone gro
   props.radius = static_cast<uint8_t>(tokens::kToggleHeight / 2);
   props.knobRadius = props.radius;
   props.knobInset = tokens::kToggleKnobInset;
-  props.borderWidth = static_cast<uint8_t>(tokens::kStroke);
+  props.borderWidth = static_cast<uint8_t>(enabled ? tokens::kStroke : tokens::kHairline);
   props.track = paint(ground);
-  props.checkedTrack = paint(tone);
+  props.checkedTrack = paint(enabled ? tone : ground);
   props.border = paint(tone);
   props.knob = paint(tone);
-  props.checkedKnob = paint(ground);
+  props.checkedKnob = paint(enabled ? ground : tone);
   fui::toggle(frame,
               fui::Rect{static_cast<int16_t>(content.right() - tokens::kToggleWidth),
                         static_cast<int16_t>(content.y + (content.height - tokens::kToggleHeight) / 2),
@@ -70,10 +71,13 @@ void toggle(UiFrame& frame, fui::Rect content, bool checked, Tone tone, Tone gro
 // the width they took.
 int16_t valueAndChevron(Canvas& canvas, fui::Rect content, const SettingRowProps& props, Tone tone) {
   const char* valueText = props.valueText;
-  icon(canvas,
-       fui::Rect{static_cast<int16_t>(content.right() - tokens::kIconSize), content.y, tokens::kIconSize,
-                 content.height},
-       IconId::ChevronRight, tone);
+  // A row that is not enabled leads nowhere; the value keeps its place.
+  if (props.enabled) {
+    icon(canvas,
+         fui::Rect{static_cast<int16_t>(content.right() - tokens::kIconSize), content.y, tokens::kIconSize,
+                   content.height},
+         IconId::ChevronRight, tone);
+  }
   int16_t taken = tokens::kIconSize;
   if (valueText == nullptr) return taken;
   // The value has at most half the row, and no more than the label leaves:
@@ -102,7 +106,7 @@ void settingRow(Canvas& canvas, UiFrame& frame, fui::Rect rect, const SettingRow
                       static_cast<int16_t>(rect.height - 2 * gap)};
   // A stepper is used through its buttons; the row itself is no target.
   fui::State state = fui::StateNormal;
-  if (props.kind != SettingKind::Stepper) {
+  if (props.kind != SettingKind::Stepper && props.enabled) {
     targetWithHit(canvas, frame, rect, box, props.action, props.value, props.layer);
     state = frame.stateFor(static_cast<fui::ActionId>(props.action), props.value);
   }
@@ -124,7 +128,7 @@ void settingRow(Canvas& canvas, UiFrame& frame, fui::Rect rect, const SettingRow
       taken = stepper(canvas, frame, content, props);
       break;
     case SettingKind::Toggle:
-      toggle(frame, content, props.checked, tone, ground);
+      toggle(frame, content, props.checked, props.enabled, tone, ground);
       taken = tokens::kToggleWidth;
       break;
     case SettingKind::Value:

@@ -67,6 +67,7 @@ struct Switch {
   Action action;
   ui::ButtonVariant variant;
   bool checked;
+  bool enabled;
 };
 
 int16_t labelWidth(ui::Canvas& canvas, StringId label) {
@@ -79,10 +80,13 @@ int16_t labelWidth(ui::Canvas& canvas, StringId label) {
 // a narrower button's hit area would reach into the gap to its neighbours.
 void drawSwitches(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect slot, const QuickPanelState& state) {
   const Switch switches[] = {
-      {StringId::WiFi, Action::ToggleWifi, ui::ButtonVariant::Toggle, state.wifi == QuickWifi::On},
-      {StringId::Night, Action::ToggleNight, ui::ButtonVariant::Toggle, state.night},
-      {StringId::Refresh, Action::RefreshScreen, ui::ButtonVariant::Secondary, false},
-      {StringId::Transfer, Action::OpenTransfer, ui::ButtonVariant::Secondary, false},
+      // While a connection is being made a tap could mean on, off or cancel:
+      // the button cannot be used until Wi-Fi is on or the attempt has failed.
+      {StringId::WiFi, Action::ToggleWifi, ui::ButtonVariant::Toggle, state.wifi == QuickWifi::On,
+       state.wifi != QuickWifi::Connecting},
+      {StringId::Night, Action::ToggleNight, ui::ButtonVariant::Toggle, state.night, true},
+      {StringId::Refresh, Action::RefreshScreen, ui::ButtonVariant::Secondary, false, true},
+      {StringId::Transfer, Action::OpenTransfer, ui::ButtonVariant::Secondary, false, true},
   };
   constexpr uint8_t count = sizeof(switches) / sizeof(switches[0]);
 
@@ -120,6 +124,7 @@ void drawSwitches(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect slot, const 
     props.checked = each.checked;
     props.action = each.action;
     props.layer = kLayer;
+    props.enabled = each.enabled;
     ui::button(canvas, frame, buttonIn(slot, x, width), props);
     x = static_cast<int16_t>(x + width + tokens::kTargetGap);
   }

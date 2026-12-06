@@ -16,6 +16,7 @@
 #include "dink/ui/components/CoverTile.h"
 #include "dink/ui/components/HeroBookCard.h"
 #include "dink/ui/components/Pager.h"
+#include "dink/ui/components/SettingRow.h"
 #include "dink/ui/components/SliderRow.h"
 #include "dink/ui/components/StatusStrip.h"
 #include "support/Boards.h"
@@ -136,6 +137,7 @@ TEST(Components, BoardListsTheStatesOfSpecTable) {
       "setting-row-pressed",
       "setting-row-checked",
       "setting-row-disabled-at-limit",
+      "setting-row-disabled",
       "inline-progress-default",
       "inline-progress-cancel-focus",
       "inline-progress-cancel-pressed",
@@ -477,4 +479,44 @@ TEST(Components, ListAndDialogDrawNoScrollTrack) {
   EXPECT_GT(dialog.ink(fui::Rect{tokens::kScreenMargin, 400, 620, tokens::kDialogHeight}), 0u);
   EXPECT_EQ(grayOutside(dialog, {}), 0u);
   EXPECT_FALSE(dialog.record.scrollIndicator);
+}
+
+TEST(Components, DisabledSettingRowDeclaresNoTarget) {
+  const fui::Rect row{tokens::kScreenMargin, 200, 620, tokens::kRowHeight};
+  for (const dink::ui::SettingKind kind :
+       {dink::ui::SettingKind::Value, dink::ui::SettingKind::Toggle, dink::ui::SettingKind::Stepper}) {
+    for (const bool checked : {false, true}) {
+      dink::ui::SettingRowProps props;
+      props.label = StringId::TextSize;
+      props.kind = kind;
+      props.valueText = "44 px";
+      props.checked = checked;
+      Scene live;
+      dink::ui::settingRow(*live.canvas, *live.frame, row, props);
+
+      props.enabled = false;
+      Scene disabled;
+      dink::ui::settingRow(*disabled.canvas, *disabled.frame, row, props);
+
+      EXPECT_FALSE(live.record.targets.empty());
+      EXPECT_TRUE(disabled.record.targets.empty());
+      EXPECT_EQ(grayOutside(disabled, {}), 0u);
+      EXPECT_GT(disabled.ink(row), 0u);
+      EXPECT_NE(levelsOf(disabled, row), levelsOf(live, row));
+    }
+  }
+}
+
+TEST(Components, DisabledPagerKeepsItsLabel) {
+  const fui::Rect rect{tokens::kScreenMargin, 200, 620, tokens::kTouchTarget};
+  dink::ui::PagerProps props;
+  props.page = 3;
+  props.pageCount = 12;
+  props.label = "Page 3 of 12";
+  props.enabled = false;
+  Scene scene;
+  dink::ui::pager(*scene.canvas, *scene.frame, rect, props);
+  EXPECT_TRUE(scene.record.targets.empty());
+  ASSERT_EQ(scene.record.labels.size(), 1u);
+  EXPECT_EQ(scene.record.labels[0].text, "Page 3 of 12");
 }

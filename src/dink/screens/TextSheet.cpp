@@ -42,6 +42,7 @@ void drawFont(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect slot, const Text
   props.valueText = state.fontName;
   props.action = Action::ChooseFont;
   props.layer = kLayer;
+  props.enabled = !state.applying;
   ui::settingRow(canvas, frame, slot, props);
 }
 
@@ -53,6 +54,7 @@ void drawFontPager(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect slot, const
   props.pageCount = state.fontCount;
   props.label = label;
   props.layer = kLayer;
+  props.enabled = !state.applying;
   ui::pager(canvas, frame, bandIn(slot), props);
 }
 
@@ -63,6 +65,7 @@ struct Stepper {
   bool atMax;
   Action down;
   Action up;
+  bool enabled;
 };
 
 void drawStepper(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect slot, const Stepper& stepper) {
@@ -75,16 +78,19 @@ void drawStepper(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect slot, const S
   props.stepDown = stepper.down;
   props.stepUp = stepper.up;
   props.layer = kLayer;
+  props.enabled = stepper.enabled;
   ui::settingRow(canvas, frame, slot, props);
 }
 
-void drawSwitch(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect slot, StringId label, bool on, Action action) {
+void drawSwitch(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect slot, StringId label, bool on, Action action,
+                bool enabled) {
   ui::SettingRowProps props;
   props.label = label;
   props.kind = ui::SettingKind::Toggle;
   props.checked = on;
   props.action = action;
   props.layer = kLayer;
+  props.enabled = enabled;
   ui::settingRow(canvas, frame, slot, props);
 }
 
@@ -112,6 +118,10 @@ void drawTextSheet(ui::Canvas& canvas, ui::UiFrame& frame, const TextSheetState&
   const fui::Rect rect{screen.x, static_cast<int16_t>(screen.bottom() - height), screen.width, height};
   ui::sheet(canvas, frame, rect, sheet);
 
+  // While a change is applied the settings cannot be used: a second tap would
+  // ask for the change again, and Cancel is the one thing left to do.
+  const bool live = !state.applying;
+
   // Targets are declared in reading order, which is the order focus moves in.
   const fui::Rect content = ui::sheetContent(canvas, rect, sheet);
   const ui::Lang lang = canvas.lang();
@@ -123,24 +133,25 @@ void drawTextSheet(ui::Canvas& canvas, ui::UiFrame& frame, const TextSheetState&
   ui::formatText(size, sizeof(size), StringId::Pixels, lang, state.page.textSizePx);
   drawStepper(canvas, frame, slotAt(content, slot++),
               Stepper{StringId::TextSize, size, state.page.textSizePx <= tokens::kReaderTextMin,
-                      state.page.textSizePx >= tokens::kReaderTextMax, Action::TextSizeDown, Action::TextSizeUp});
+                      state.page.textSizePx >= tokens::kReaderTextMax, Action::TextSizeDown, Action::TextSizeUp, live});
 
   char spacing[tokens::kTextBytes];
   ui::formatPercent(spacing, sizeof(spacing), state.lineSpacingPercent);
-  drawStepper(
-      canvas, frame, slotAt(content, slot++),
-      Stepper{StringId::LineSpacing, spacing, state.lineSpacingPercent <= tokens::kLineSpacingMin,
-              state.lineSpacingPercent >= tokens::kLineSpacingMax, Action::LineSpacingDown, Action::LineSpacingUp});
+  drawStepper(canvas, frame, slotAt(content, slot++),
+              Stepper{StringId::LineSpacing, spacing, state.lineSpacingPercent <= tokens::kLineSpacingMin,
+                      state.lineSpacingPercent >= tokens::kLineSpacingMax, Action::LineSpacingDown,
+                      Action::LineSpacingUp, live});
 
   char margins[tokens::kTextBytes];
   ui::formatText(margins, sizeof(margins), StringId::Pixels, lang, static_cast<uint32_t>(state.page.marginPx));
   drawStepper(canvas, frame, slotAt(content, slot++),
               Stepper{StringId::Margins, margins, state.page.marginPx <= tokens::kReaderMarginMin,
-                      state.page.marginPx >= tokens::kReaderMarginMax, Action::MarginDown, Action::MarginUp});
+                      state.page.marginPx >= tokens::kReaderMarginMax, Action::MarginDown, Action::MarginUp, live});
 
-  drawSwitch(canvas, frame, slotAt(content, slot++), StringId::Justified, state.justified, Action::ToggleJustified);
+  drawSwitch(canvas, frame, slotAt(content, slot++), StringId::Justified, state.justified, Action::ToggleJustified,
+             live);
   drawSwitch(canvas, frame, slotAt(content, slot++), StringId::OnlyThisBook, state.thisBookOnly,
-             Action::ToggleThisBookOnly);
+             Action::ToggleThisBookOnly, live);
   if (state.applying) drawApplying(canvas, frame, slotAt(content, slot++), state);
 }
 

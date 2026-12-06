@@ -766,7 +766,7 @@ class Records(unittest.TestCase):
 class Catalogue(unittest.TestCase):
     COMPONENT_STATES = {
         "status-strip": 3, "tab-bar": 4, "hero-card": 3, "cover-tile": 4, "book-row": 3, "segmented-filter": 4,
-        "pager": 5, "sheet": 1, "slider-row": 4, "setting-row": 5, "toast": 3, "inline-progress": 3,
+        "pager": 5, "sheet": 1, "slider-row": 4, "setting-row": 6, "toast": 3, "inline-progress": 3,
         "empty-state": 3, "button": 13, "header-bar": 5, "confirm-dialog": 3, "search-keyboard": 4,
     }
     SCREEN_STATES = {

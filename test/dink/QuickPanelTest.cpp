@@ -367,3 +367,21 @@ TEST(QuickPanel, ScriptedStatesReachTheirControl) {
   }
   EXPECT_NE(shotOf("focus-slider").image.levels, shotOf("focus-toggle").image.levels);
 }
+
+TEST(QuickPanel, WifiCannotBeTappedWhileConnecting) {
+  const StateDef* off = panelState("wifi-off");
+  const StateDef* connecting = panelState("wifi-connecting");
+  const StateDef* on = panelState("wifi-on");
+  ASSERT_NE(off, nullptr);
+  ASSERT_NE(connecting, nullptr);
+  ASSERT_NE(on, nullptr);
+  for (const Lang lang : {Lang::En, Lang::Vi}) {
+    EXPECT_EQ(hitsOf(recordOf(*off, lang), Action::ToggleWifi).size(), 1u);
+    EXPECT_EQ(hitsOf(recordOf(*on, lang), Action::ToggleWifi).size(), 1u);
+    const dink::ui::Record busy = recordOf(*connecting, lang);
+    EXPECT_TRUE(hitsOf(busy, Action::ToggleWifi).empty());
+    // The button is still there, named, and the others are still live.
+    EXPECT_NE(labelOf(busy, StringId::WiFi), nullptr);
+    EXPECT_EQ(hitsOf(busy, Action::ToggleNight).size(), 1u);
+  }
+}

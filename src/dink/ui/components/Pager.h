@@ -14,6 +14,8 @@ struct PagerProps {
   // StringId::PageOf as the view formatted it; null for none.
   const char* label = nullptr;
   uint8_t layer = 0;
+  // Not enabled, neither button can be used, whatever the page.
+  bool enabled = true;
 };
 
 void pager(Canvas& canvas, UiFrame& frame, fui::Rect rect, const PagerProps& props);

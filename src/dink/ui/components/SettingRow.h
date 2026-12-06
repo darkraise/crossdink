@@ -28,6 +28,10 @@ struct SettingRowProps {
   // A stepper at an end of its range: that button cannot be used.
   bool atMin = false;
   bool atMax = false;
+  // Not enabled, the row declares no target: a stepper's buttons cannot be
+  // used, a value row drops its chevron and a toggle is a thin empty track
+  // that shows its knob.
+  bool enabled = true;
 };
 
 void settingRow(Canvas& canvas, UiFrame& frame, fui::Rect rect, const SettingRowProps& props);

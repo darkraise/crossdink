@@ -13,7 +13,7 @@ void pager(Canvas& canvas, UiFrame& frame, fui::Rect rect, const PagerProps& pro
   previous.icon = IconId::ChevronLeft;
   previous.action = Action::PagePrev;
   previous.layer = props.layer;
-  previous.enabled = props.page > 1;
+  previous.enabled = props.enabled && props.page > 1;
   iconButton(canvas, frame, fui::Rect{rect.x, y, tokens::kTouchTarget, tokens::kIconButton}, previous);
 
   const int16_t between = static_cast<int16_t>(tokens::kTouchTarget + tokens::kSpace2);
@@ -28,7 +28,7 @@ void pager(Canvas& canvas, UiFrame& frame, fui::Rect rect, const PagerProps& pro
   next.icon = IconId::ChevronRight;
   next.action = Action::PageNext;
   next.layer = props.layer;
-  next.enabled = props.page < props.pageCount;
+  next.enabled = props.enabled && props.page < props.pageCount;
   iconButton(canvas, frame,
              fui::Rect{static_cast<int16_t>(rect.right() - tokens::kTouchTarget), y, tokens::kTouchTarget,
                        tokens::kIconButton},
