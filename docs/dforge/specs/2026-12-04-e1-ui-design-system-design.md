@@ -446,7 +446,7 @@ commit as the board's approval.
 | populated | status strip; hero card with cover, title, author, progress bar and percentage, time left in the chapter and Continue reading; the Reading shelf with its count and All; the Recently added shelf; tab bar with Home current |
 | first use | empty-state block "No books yet" with the action Add books; no shelves |
 | nothing in progress | the hero is replaced by an empty-state block with the action Open library; Recently added stays |
-| one book | the hero only; the Reading shelf is hidden when the hero is its only book |
+| one book | the hero and the Recently added shelf, which holds the same book; the Reading shelf is hidden when the hero is its only book |
 | worst case | a 120-character Vietnamese title wraps to two lines and ends in an ellipsis; a missing author leaves no gap; a missing cover shows the placeholder; Reading (37) shows four tiles and All; progress at 0 % and 100 % |
 | loading | covers not decoded yet: placeholders of the same size, all text present, no layout shift |
 | indexing | one status line above the tab bar, "Indexing 1,240 of 5,012" |
@@ -468,7 +468,7 @@ commit as the board's approval.
 | search | field with keyboard; results for "so do" including "Số Đỏ"; no results with Clear search |
 | empty, first use | "No books yet" with Add books |
 | empty, filtered | "No finished books yet" with Show all |
-| indexing | the status line beside the pager; rows not yet read show the file name as title |
+| indexing | the status line on its own line above the pager; rows not yet read show the file name as title |
 | loading | the first page with placeholder covers |
 | worst case | 5,000 books, the pager showing page 1 of the count the view's page size gives; 120-character titles; file-name-only books; mixed languages |
 | error | "Couldn't read the library" with Rebuild index |
@@ -498,7 +498,7 @@ commit as the board's approval.
 | shown | top bar with Back, title, Bookmark, Find; the page between; bottom bar with chapter label, scrubber, percentage, Contents, Text, Light, More |
 | long title | the title cut with an ellipsis; the actions keep their size |
 | bookmarked | Bookmark shown as set |
-| scrubbing | the scrubber mid-drag with its target label, "Ch. 9 · 71 %" |
+| scrubbing | the scrubber mid-drag with its target label, "Ch. 9 · 71%" |
 | no chapters | no chapter label; the scrubber spans the book |
 | key focus, pressed | the ring on Back, on the scrubber, on Text; the highlight on Contents |
 
@@ -517,8 +517,8 @@ commit as the board's approval.
 
 | State | Shows |
 |---|---|
-| in progress | cover, title, author, progress, last read; Continue, Mark finished, Remove from Reading, Book details, Delete |
-| unread | Start in place of Continue; no Remove from Reading |
+| in progress | cover, title, author, progress, last read; Continue reading, Mark finished, Remove from Reading, Book details, Delete |
+| unread | Start in place of Continue reading; no Remove from Reading |
 | finished | no Mark finished; an action that does not apply is left out, never disabled |
 | details | file name, format, size, date added, folder |
 | delete | the confirm dialog: "Delete [title]? The file is removed from the card." with Delete book and Keep book |
