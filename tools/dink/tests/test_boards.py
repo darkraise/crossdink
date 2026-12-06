@@ -3,8 +3,10 @@ import hashlib
 import json
 import shutil
 import subprocess
+import stat
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -16,11 +18,16 @@ FRESH = "build/dink/boards"
 WORDS = "Looks right"
 
 # list prints the catalogue, render copies the board folders a test laid out,
-# and diff reports what diff.txt says for two files whose bytes differ.
+# and diff reports what diff.txt says for two files whose bytes differ. A file
+# named slow, render-fails or diff-unreadable makes that command hang or fail.
 SIM_STUB = """
 case "${1:-}" in
-  list) cat "$DINK_STUB_DIR/list.txt" ;;
+  list)
+    if [ -e "$DINK_STUB_DIR/slow" ]; then sleep 20; fi
+    cat "$DINK_STUB_DIR/list.txt"
+    ;;
   render)
+    if [ -e "$DINK_STUB_DIR/render-fails" ]; then echo "dink-sim: cannot write $3" >&2; exit 2; fi
     out=$3
     board=${5:-}
     for folder in "$DINK_STUB_DIR"/render/*/; do
@@ -32,6 +39,7 @@ case "${1:-}" in
     ;;
   gallery) : ;;
   diff)
+    if [ -e "$DINK_STUB_DIR/diff-unreadable" ]; then echo "dink-sim: cannot read image $2" >&2; exit 2; fi
     [ -e "$DINK_STUB_DIR/diff.txt" ] || exit 0
     if [ "${4:-}" = --out ]; then printf 'difference' > "$5"; fi
     cat "$DINK_STUB_DIR/diff.txt"
@@ -76,7 +84,7 @@ def image_names(states: list[str]) -> list[str]:
 class Fixture:
     """A repository with boards.py and a simulator a test drives through files."""
 
-    def __init__(self, test, catalogue: dict[str, list[str]] | None = None):
+    def __init__(self, test, catalogue: dict[str, list[str]] | None = None, programs: dict[str, str] | None = None):
         self.root = Path(tempfile.mkdtemp(prefix="dink-boards-"))
         test.addCleanup(stubs.remove, self.root)
         subprocess.run(["git", "init", "-q", str(self.root)], check=True, capture_output=True)
@@ -87,7 +95,7 @@ class Fixture:
         write(self.root / ".gitignore", "build/\n")
         self.commit("fixture")
 
-        self.env, self.stub_dir = stubs.make_env({"dink-sim": SIM_STUB}, root=self.root.as_posix())
+        self.env, self.stub_dir = stubs.make_env({"dink-sim": SIM_STUB, **(programs or {})}, root=self.root.as_posix())
         test.addCleanup(stubs.remove, self.stub_dir)
         self.env["DINK_SIM"] = "dink-sim"
         self.docs = self.root / BOARDS
@@ -238,6 +246,25 @@ class Approve(BoardsTest):
         self.assertExit(fixture.run("--approve", "home"), 2)
         self.assertExit(fixture.run("--approve", "home", "--words", ""), 2)
         self.assertExit(fixture.run("--approve", "home", "--words", "two\nlines"), 2)
+        # Each of these would start a second row when the record is read back, or hide one.
+        for words in ("fine\r| work | approved |", "fine\u2028| work | approved |", "fine\x0c", "a\ttab", "bell\x07"):
+            with self.subTest(words=words):
+                self.assertExit(fixture.run("--approve", "home", "--words", words), 2)
+        self.assertFalse(fixture.docs.exists())
+
+    def test_refuses_an_image_with_no_record(self):
+        fixture = Fixture(self)
+        (fixture.stub_dir / "render/home/populated.light.en.json").unlink()
+        result = fixture.run("--approve", "home", "library", "--words", WORDS)
+        self.assertExit(result, 1)
+        self.assertEqual(lines(result), ["boards: home: populated.light.en.png: no record"])
+        self.assertFalse(fixture.docs.exists())
+
+    def test_refuses_a_board_nothing_was_rendered_for(self):
+        fixture = Fixture(self)
+        result = fixture.run("--approve", "home", "--words", WORDS, "--rendered")
+        self.assertExit(result, 1)
+        self.assertEqual(lines(result), ["boards: home: no rendered images"])
         self.assertFalse(fixture.docs.exists())
 
     def test_refuses_an_unknown_board(self):
@@ -386,6 +413,64 @@ class Check(BoardsTest):
             self.assertFails(fixture, ["boards: home: worst-case.light.en.png: stale",
                                        "boards: home: worst-case.night.en.png: stale"])
 
+        with self.subTest("unreadable, a diff the simulator could not make"):
+            fixture = self.approved()
+            fixture.render("home", ["populated", "worst-case"], "v2")
+            write(fixture.stub_dir / "diff-unreadable", "")
+            self.assertFails(fixture, [f"boards: home: {name}: unreadable"
+                                       for name in sorted(image_names(["populated", "worst-case"]))])
+
+        with self.subTest("stale, nothing was rendered"):
+            fixture = self.approved()
+            shutil.rmtree(fixture.fresh)
+            result = fixture.run("--check", "--rendered")
+            self.assertExit(result, 1)
+            self.assertEqual(lines(result), [f"boards: home: {name}: stale"
+                                             for name in sorted(image_names(["populated", "worst-case"]))])
+
+    def test_a_render_that_fails_stops_the_check(self):
+        fixture = self.approved()
+        write(fixture.stub_dir / "render-fails", "")
+        result = fixture.run("--check")
+        self.assertExit(result, 1)
+        self.assertEqual(result.stderr.splitlines(),
+                         ["boards: dink-sim render failed for home", f"dink-sim: cannot write {FRESH}"])
+
+    def test_a_simulator_that_hangs_is_one_failure(self):
+        fixture = self.approved()
+        write(fixture.stub_dir / "slow", "")
+        fixture.env["DINK_SIM_TIMEOUT"] = "1"
+        started = time.monotonic()
+        result = fixture.run("--check")
+        self.assertExit(result, 1)
+        self.assertEqual(result.stderr.splitlines(), ["boards: dink-sim list did not finish in 1 s"])
+        # Well under the stub's 20 s: the hung program was not waited for.
+        self.assertLess(time.monotonic() - started, 12)
+
+    def test_a_record_line_that_is_not_a_row_stops_every_command(self):
+        cases = [("an unknown state", 1, "aproved"), ("a board that is a path", 0, "| ../../x"),
+                 ("a commit that is an option", 5, "--output=x |"), ("a short commit", 5, "deadbee |")]
+        for name, column, value in cases:
+            with self.subTest(name):
+                fixture = self.approved()
+                fixture.edit_row("home", column, value)
+                for arguments in (["--check"], ["--approved"], ["--update", "home"],
+                                  ["--approve", "home", "--words", WORDS],
+                                  ["--export-approved", f"{FRESH}/approved"]):
+                    result = fixture.run(*arguments)
+                    self.assertExit(result, 1)
+                    self.assertEqual(result.stderr.splitlines(),
+                                     ["boards: approvals.md line 7: not a row of the record"])
+                self.assertFalse((fixture.fresh / "approved").exists())
+
+        with self.subTest("a cell too many"):
+            fixture = self.approved()
+            path = fixture.docs / "approvals.md"
+            write(path, path.read_text(encoding="utf-8") + "| library | approved | 2026-12-01 | \"x\" | 0 | - | - |\n")
+            result = fixture.run("--check")
+            self.assertExit(result, 1)
+            self.assertEqual(result.stderr.splitlines(), ["boards: approvals.md line 8: not a row of the record"])
+
 
 class Pending(BoardsTest):
     def test_last_approved_images_come_from_the_recorded_commit(self):
@@ -417,6 +502,43 @@ class Pending(BoardsTest):
         self.assertEqual(lines(result), [f"boards: {message}"])
         self.assertEqual(sorted(path.name for path in out.iterdir()), ["library", "unavailable.txt"])
         self.assertEqual((out / "unavailable.txt").read_text(encoding="utf-8"), message + "\n")
+
+    def test_a_commit_git_cannot_read_is_unavailable(self):
+        fixture = Fixture(self)
+        fixture.approve("home")
+        approved = fixture.commit("approve")
+        fixture.render("home", ["populated"], "v2")
+        self.assertExit(fixture.run("--update", "home"), 0)
+        fixture.commit("update home")
+        # The commit is there and its tree is not, as in a clone made without trees.
+        tree = git(fixture.root, "rev-parse", f"{approved}^{{tree}}")
+        lost = fixture.root / ".git/objects" / tree[:2] / tree[2:]
+        lost.chmod(stat.S_IWRITE)
+        lost.unlink()
+
+        result = fixture.run("--export-approved", f"{FRESH}/approved")
+        self.assertExit(result, 0)
+        message = f"home: approved images unavailable (git could not read commit {approved[:7]})"
+        self.assertEqual(lines(result), [f"boards: {message}"])
+        out = fixture.fresh / "approved"
+        self.assertEqual([path.name for path in out.iterdir()], ["unavailable.txt"])
+        self.assertEqual((out / "unavailable.txt").read_text(encoding="utf-8"), message + "\n")
+
+    def test_export_writes_below_the_build_tree_only(self):
+        fixture = Fixture(self)
+        fixture.approve("home")
+        outside = Path(tempfile.mkdtemp(prefix="dink-export-"))
+        self.addCleanup(stubs.remove, outside)
+        write(outside / "kept.txt", "kept")
+        for directory in (".", "build/dink", "docs", f"{FRESH}/../../../tools", outside.as_posix()):
+            with self.subTest(directory):
+                result = fixture.run("--export-approved", directory)
+                self.assertExit(result, 2)
+                self.assertEqual(result.stderr.splitlines(),
+                                 [f"boards: --export-approved writes below build/dink/ only, not to {directory}"])
+        self.assertTrue((fixture.root / "tools/dink/boards.py").is_file())
+        self.assertTrue((fixture.docs / "approvals.md").is_file())
+        self.assertTrue((outside / "kept.txt").is_file())
 
 
 class Approved(BoardsTest):
@@ -482,6 +604,24 @@ class Script(BoardsTest):
         self.assertExit(result, 1)
         self.assertIn("boards: home: -: row-hash", lines(result))
         self.assertEqual(stubs.calls(fixture.stub_dir, "dink-sim"), [self.RENDER, "list", self.GALLERY])
+
+    def test_a_simulator_that_does_not_build_stops_the_script(self):
+        fixture = Fixture(self, programs={"cmake": "echo 'CMake Error: no compiler'\nexit 1"})
+        del fixture.env["DINK_SIM"]
+        result = fixture.script("--check")
+        self.assertExit(result, 1)
+        self.assertIn("CMake Error: no compiler", lines(result))
+        self.assertIn("boards: the simulator did not build; the whole log is build/dink/logs/sim-build.log",
+                      lines(result))
+        self.assertEqual(stubs.calls(fixture.stub_dir, "dink-sim"), [])
+        self.assertFalse(fixture.fresh.exists())
+
+    def test_a_render_that_fails_stops_the_script(self):
+        fixture = Fixture(self)
+        write(fixture.stub_dir / "render-fails", "")
+        result = fixture.script("--check")
+        self.assertExit(result, 1)
+        self.assertEqual(stubs.calls(fixture.stub_dir, "dink-sim"), [self.RENDER])
 
     def test_bad_usage_exits_two(self):
         fixture = Fixture(self)

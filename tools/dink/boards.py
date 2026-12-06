@@ -9,7 +9,8 @@
 
 tools/dink/boards calls this after its render and passes --rendered; without
 that flag the boards a command reads are rendered here first. The simulator is
-the program DINK_SIM names, or build/dink/sim/dink-sim.
+the program DINK_SIM names, or build/dink/sim/dink-sim; one call of it may take
+DINK_SIM_TIMEOUT seconds (900 unless set).
 
 Exit 0 when the command did its work, 1 with one line per failure, 2 on bad
 usage.
@@ -23,8 +24,10 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,6 +46,11 @@ INTRO = (
 )
 HEADER = "| Board | State | Date | Words | Manifest | Commit |"
 RULE = "|---|---|---|---|---|---|"
+# A row's cells reach path joins and git arguments, so they are held to these forms.
+BOARD_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+COMMIT = re.compile(r"-|[0-9a-f]{40}")
+
+GIT_TIMEOUT = 120
 
 
 @dataclasses.dataclass
@@ -74,17 +82,37 @@ def write_text(path: Path, text: str) -> None:
         handle.write(text)
 
 
+def run(command: list[str], what: str, seconds: int, **options) -> subprocess.CompletedProcess:
+    """The command's status and output; one that does not finish in time is ended and is one failure."""
+    process = subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=os.name != "nt", **options
+    )
+    try:
+        out, err = process.communicate(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        # The whole tree, not bash alone. On Windows a child can still slip the tree and keep the pipes open,
+        # so what it wrote is not waited for.
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+        else:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+        stop(f"boards: {what} did not finish in {seconds} s")
+    return subprocess.CompletedProcess(command, process.returncode, out, err)
+
+
 def sim(*arguments: str) -> subprocess.CompletedProcess:
     # Through bash, which finds the program with or without .exe and can run a script in its place.
     program = os.environ.get("DINK_SIM") or "build/dink/sim/dink-sim"
-    return subprocess.run(
+    return run(
         [shutil.which("bash") or "bash", "-c", '"$0" "$@"', program, *arguments],
-        cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+        f"dink-sim {arguments[0]}", int(os.environ.get("DINK_SIM_TIMEOUT") or 900),
+        cwd=ROOT, text=True, encoding="utf-8",
     )
 
 
 def git(*arguments: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(ROOT), *arguments], capture_output=True)
+    return run(["git", "-C", str(ROOT), *arguments], f"git {arguments[0]}", GIT_TIMEOUT)
 
 
 def catalogue() -> dict[str, list[str]]:
@@ -119,10 +147,15 @@ def read_rows() -> dict[str, Row]:
     rows: dict[str, Row] = {}
     if not path.is_file():
         return rows
-    for line in path.read_text(encoding="utf-8").splitlines():
-        cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
-        if len(cells) != 6 or cells[1] not in ("approved", "pending"):
+    # Split at the newline alone: splitlines() would also cut a row at any other line break inside its words.
+    for number, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
+        line = line.rstrip("\r")
+        if not line.startswith("|") or line in (HEADER, RULE):
             continue
+        cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
+        if (len(cells) != 6 or cells[1] not in ("approved", "pending")
+                or not BOARD_NAME.fullmatch(cells[0]) or not COMMIT.fullmatch(cells[5])):
+            stop(f"boards: approvals.md line {number}: not a row of the record")
         words = cells[3].removeprefix('"').removesuffix('"').replace("\\|", "|")
         rows[cells[0]] = Row(cells[0], cells[1], cells[2], words, cells[4], cells[5])
     return rows
@@ -184,7 +217,16 @@ def board_failures(board: str) -> int:
 
 
 def unrendered(boards: list[str]) -> list[str]:
-    return [f"boards: {board}: no rendered images" for board in boards if not pngs(ROOT / FRESH / board)]
+    """A board with no image, and an image with no record beside it: neither can be held to the rules."""
+    lines = []
+    for board in boards:
+        folder = ROOT / FRESH / board
+        names = pngs(folder)
+        if not names:
+            lines.append(f"boards: {board}: no rendered images")
+        lines += [f"boards: {board}: {name}: no record"
+                  for name in names if not (folder / name).with_suffix(".json").is_file()]
+    return lines
 
 
 def approve(boards: list[str], words: str, order: list[str], rendered: bool) -> list[str]:
@@ -301,24 +343,46 @@ def approved(order: list[str], rendered: bool) -> list[str]:
     return lines
 
 
+def images_at(board: str, commit: str) -> dict[str, bytes] | None:
+    """The board's images as the commit holds them, or None when git cannot read them."""
+    listing = git("ls-tree", "--name-only", commit, f"docs/dink/boards/{board}/")
+    if listing.returncode != 0:
+        return None
+    images: dict[str, bytes] = {}
+    for path in listing.stdout.decode().splitlines():
+        if path.endswith(".png"):
+            shown = git("show", f"{commit}:{path}")
+            if shown.returncode != 0:
+                return None
+            images[path.rsplit("/", 1)[1]] = shown.stdout
+    return images
+
+
 def export_approved(directory: str) -> None:
     """Writes each board's last approved images into DIR/<board>/."""
-    out = ROOT / directory
+    out = (ROOT / directory).resolve()
+    # DIR is emptied first, so it may only be a folder of the build tree.
+    if (ROOT / "build/dink").resolve() not in out.parents:
+        stop(f"boards: --export-approved writes below build/dink/ only, not to {directory}", 2)
+    rows = read_rows()
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     unavailable = []
-    for board, row in read_rows().items():
-        images: dict[str, bytes] = {}
+    for board, row in rows.items():
+        images: dict[str, bytes] | None = {}
+        why = ""
         if row.state == "approved":
             images = {name: (RECORD / board / name).read_bytes() for name in pngs(RECORD / board)}
         elif git("cat-file", "-e", f"{row.commit}^{{commit}}").returncode != 0:
-            unavailable.append(f"{board}: approved images unavailable (commit {row.commit[:7]} not found)")
-            print(f"boards: {unavailable[-1]}")
+            why = f"commit {row.commit[:7]} not found"
         else:
-            listing = git("ls-tree", "--name-only", row.commit, f"docs/dink/boards/{board}/").stdout.decode()
-            for path in listing.splitlines():
-                if path.endswith(".png"):
-                    images[path.rsplit("/", 1)[1]] = git("show", f"{row.commit}:{path}").stdout
+            images = images_at(board, row.commit)
+            if images is None:
+                why = f"git could not read commit {row.commit[:7]}"
+        if why:
+            images = {}
+            unavailable.append(f"{board}: approved images unavailable ({why})")
+            print(f"boards: {unavailable[-1]}")
         for name, data in images.items():
             (out / board).mkdir(exist_ok=True)
             (out / board / name).write_bytes(data)
@@ -341,8 +405,11 @@ def main() -> int:
 
     if (options.words is not None) != (options.approve is not None):
         parser.error("--approve needs --words, and --words goes with --approve only")
-    if options.words is not None and (not options.words.strip() or "\n" in options.words):
-        parser.error("--words must be one line of text")
+    if options.words is not None and (
+        not options.words.strip() or len(options.words.splitlines()) != 1
+        or any(unicodedata.category(character) == "Cc" for character in options.words)
+    ):
+        parser.error("--words must be one line of text with no control character")
 
     if options.export_approved is not None:
         export_approved(options.export_approved)
