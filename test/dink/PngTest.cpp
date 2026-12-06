@@ -56,6 +56,27 @@ TEST(Png, HeaderIsFourBitGray) {
   EXPECT_EQ(bytes[25], 0);
 }
 
+TEST(Png, ReaderTakesNoImageFarLargerThanThePanel) {
+  dink::sim::Image wide;
+  wide.width = 4096;
+  wide.height = 1;
+  wide.levels.assign(wide.width, 0);
+  ASSERT_TRUE(dink::sim::writePng("png-widest.png", wide));
+  dink::sim::Image read;
+  EXPECT_TRUE(dink::sim::readPng("png-widest.png", &read));
+
+  dink::sim::Image tall;
+  tall.width = 1;
+  tall.height = 4097;
+  tall.levels.assign(tall.height, 0);
+  ASSERT_TRUE(dink::sim::writePng("png-too-tall.png", tall));
+  EXPECT_FALSE(dink::sim::readPng("png-too-tall.png", &read));
+  wide.width = 4097;
+  wide.levels.assign(wide.width, 0);
+  ASSERT_TRUE(dink::sim::writePng("png-too-wide.png", wide));
+  EXPECT_FALSE(dink::sim::readPng("png-too-wide.png", &read));
+}
+
 TEST(Png, ReaderRejectsWhatTheWriterDoesNotProduce) {
   std::ofstream("png-not-a-png.png", std::ios::binary) << "not a png";
   dink::sim::Image read;

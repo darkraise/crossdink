@@ -347,6 +347,37 @@ TEST(Gallery, ShowsApprovedBesideChanged) {
   EXPECT_EQ(imageTags(blockOf(page, *dink::test::findState(*probe, "pressed"))).size(), 1u);
 }
 
+TEST(Gallery, AnApprovedImageThatCannotBeReadCountsAsChanged) {
+  const std::string approved = scratchFolder("unreadable-approved");
+  fs::create_directories(approved + "/probe");
+  std::ofstream(approved + "/probe/default.light.en.png", std::ios::binary) << "not a png";
+
+  const std::string out = scratchFolder("unreadable");
+  const dink::test::Finished finished = runGallery(out, approved);
+  ASSERT_EQ(finished.exitCode, 0) << finished.output;
+
+  const BoardDef* probe = dink::test::findBoard("probe");
+  ASSERT_NE(probe, nullptr);
+  const std::string page = readFile(out + "/probe.html");
+  const std::vector<std::string> tags = imageTags(blockOf(page, *dink::test::findState(*probe, "default")));
+  ASSERT_EQ(tags.size(), 2u);
+  EXPECT_TRUE(hasWord(attribute(tags[1], "class"), "approved"));
+}
+
+TEST(Gallery, ARecordEscapeThatIsNoEscapeIsKeptAsWritten) {
+  // A record holds its labels' text in quotes; the Copy page reads it back.
+  const std::string record = renderedImages() + "/probe/default.light.en.json";
+  std::string json = readFile(record);
+  const std::string opening = "\"text\":\"";
+  const size_t at = json.find(opening);
+  ASSERT_NE(at, std::string::npos);
+  json.insert(at + opening.size(), "\\uZZ9 \\u12");
+  std::ofstream(record, std::ios::binary | std::ios::trunc) << json;
+
+  const dink::test::Finished finished = runGallery(scratchFolder("bad-escape"), "");
+  EXPECT_EQ(finished.exitCode, 0) << finished.output;
+}
+
 TEST(Gallery, SaysWhenTheApprovedImagesAreGone) {
   const std::string approved = scratchFolder("gone-approved");
   fs::create_directories(approved);

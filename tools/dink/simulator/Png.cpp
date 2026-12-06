@@ -18,6 +18,9 @@ constexpr uint8_t kColourGray = 0;
 constexpr uint8_t kDarkest = 15;
 constexpr size_t kHeaderBytes = 13;
 constexpr int kDeflateLevel = 6;
+// A header names its size before any data is read, so the reader takes no
+// more than a few times the panel's longest side.
+constexpr uint32_t kMaxSide = 4096;
 
 void appendBigEndian32(std::vector<uint8_t>& bytes, uint32_t value) {
   bytes.push_back(static_cast<uint8_t>(value >> 24));
@@ -128,7 +131,7 @@ bool readPng(const std::string& path, Image* out) {
 
   const uint32_t width = bigEndian32(header.data);
   const uint32_t height = bigEndian32(header.data + 4);
-  if (width == 0 || height == 0 || width > UINT16_MAX || height > UINT16_MAX) return false;
+  if (width == 0 || height == 0 || width > kMaxSide || height > kMaxSide) return false;
   const uint8_t expected[5] = {kBitDepth, kColourGray, 0, 0, 0};
   if (std::memcmp(header.data + 8, expected, sizeof(expected)) != 0) return false;
 

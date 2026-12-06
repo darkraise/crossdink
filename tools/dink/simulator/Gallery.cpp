@@ -1,5 +1,6 @@
 #include "Gallery.h"
 
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -132,12 +133,14 @@ bool readBytes(const fs::path& path, std::string* bytes) {
 // Whether the approved image exists and shows other pixels than the fresh one.
 bool differs(const fs::path& fresh, const fs::path& approved) {
   std::string approvedBytes;
-  if (!readBytes(approved, &approvedBytes)) return false;
+  std::error_code error;
+  // One that is there and cannot be read is shown, not passed over as equal.
+  if (!readBytes(approved, &approvedBytes)) return fs::exists(approved, error);
   std::string freshBytes;
   // One writer made both, so equal bytes are equal pixels.
   if (readBytes(fresh, &freshBytes) && freshBytes == approvedBytes) return false;
   Image was;
-  if (!readPng(approved.generic_string(), &was)) return false;
+  if (!readPng(approved.generic_string(), &was)) return true;
   Image now;
   if (!readPng(fresh.generic_string(), &now)) return true;
   return was.width != now.width || was.height != now.height || was.levels != now.levels;
@@ -358,6 +361,14 @@ bool writeMatrix(const GalleryPaths& paths, std::string* failedPath) {
   return save(fs::path(paths.out) / "matrix.html", page, failedPath);
 }
 
+bool hexDigitsAt(const std::string& text, size_t at) {
+  if (at + kUnicodeEscapeDigits > text.size()) return false;
+  for (size_t i = 0; i < kUnicodeEscapeDigits; ++i) {
+    if (std::isxdigit(static_cast<unsigned char>(text[at + i])) == 0) return false;
+  }
+  return true;
+}
+
 // The string a record gives in quotes from `at`, which is left after it.
 std::string quotedText(const std::string& json, size_t* at) {
   std::string text;
@@ -372,10 +383,13 @@ std::string quotedText(const std::string& json, size_t* at) {
       text += '\n';
     } else if (escape == 't') {
       text += '\t';
-    } else if (escape == 'u' && i + kUnicodeEscapeDigits < json.size()) {
+    } else if (escape == 'u' && hexDigitsAt(json, i + 1)) {
       // A record escapes control characters only.
       text += static_cast<char>(std::stoi(json.substr(i + 1, kUnicodeEscapeDigits), nullptr, kHexBase));
       i += kUnicodeEscapeDigits;
+    } else if (escape == 'u') {
+      // Not an escape the record writes: kept as it stands.
+      text += "\\u";
     } else {
       text += escape;
     }

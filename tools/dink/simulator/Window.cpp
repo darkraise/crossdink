@@ -87,7 +87,10 @@ class Window {
   bool restart() {
     session_ = std::make_unique<Session>(state(), at_.theme, at_.lang, landscape());
     shown_ = session_->apply(fui::InputSnapshot{});
-    if (shown_.image.levels.empty()) return false;
+    if (shown_.image.levels.empty()) {
+      std::fprintf(stderr, "dink-sim: cannot render %s/%s\n", at_.board->name, state().name);
+      return false;
+    }
 
     divisor_ = 1;
     SDL_Rect usable{};

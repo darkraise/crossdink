@@ -135,6 +135,12 @@ bool writeText(const std::string& path, const std::string& text) {
   return static_cast<bool>(file);
 }
 
+// `what` is the output folder, the board and the image's name.
+int cannotRender(const std::string& what) {
+  std::fprintf(stderr, "dink-sim: cannot render %s\n", what.c_str());
+  return kExitDiffers;
+}
+
 int cannotWrite(const std::string& path) {
   std::fprintf(stderr, "dink-sim: cannot write %s\n", path.c_str());
   return kExitDiffers;
@@ -206,6 +212,7 @@ int render(int argc, char** argv) {
         for (const Lang lang : langs) {
           const dink::sim::RenderResult result = dink::sim::render(*job.board, *job.state, theme, lang, landscape);
           const std::string stem = folder + "/" + dink::sim::imageStem(*job.state, theme, lang, landscape);
+          if (result.image.levels.empty()) return cannotRender(stem);
           // Every state is laid out in Vietnamese, so its record is always
           // written; the image only where the state has one.
           const bool hasImage = lang == Lang::En || dink::boards::hasVietnameseImage(*job.state);
