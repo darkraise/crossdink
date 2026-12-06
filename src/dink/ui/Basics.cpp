@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "Compose.h"
 #include "DinkTokens.h"
 
 namespace dink::ui {
@@ -160,7 +161,7 @@ uint8_t labelText(Canvas& canvas, fui::Rect rect, const char* utf8, FontRole rol
   style.color = paint(tone).color;
   style.align = toolkitAlign(align);
   std::vector<std::string> lines;
-  const bool ellipsised = wrap(canvas, style, utf8, rect.width, maxLines > 0 ? maxLines : 1, &lines);
+  const bool ellipsised = wrap(canvas, style, composed(utf8), rect.width, maxLines > 0 ? maxLines : 1, &lines);
 
   const int16_t lineHeight = canvas.target().lineHeight(style.font);
   const int blockHeight = lineHeight * static_cast<int>(lines.size());

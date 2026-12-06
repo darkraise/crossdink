@@ -83,6 +83,23 @@ TEST(Basics, BookTextIsEllipsisedNotRecorded) {
   EXPECT_FALSE(wide.record.labels[0].ellipsised);
 }
 
+TEST(Basics, DecomposedTextDrawsAsComposed) {
+  const char* const decomposed = "Tie\u0302\u0301ng Vie\u0323\u0302t cho ngu\u031Bo\u031B\u0300i đo\u0323c";
+  const fui::Rect rect{32, 100, 600, 60};
+
+  Scene given;
+  ui::labelText(*given.canvas, rect, decomposed, ui::FontRole::Body, ui::Align::Start, 1);
+  Scene composed;
+  ui::labelText(*composed.canvas, rect, "Tiếng Việt cho người đọc", ui::FontRole::Body, ui::Align::Start, 1);
+
+  EXPECT_GT(composed.ink(rect), 0u);
+  EXPECT_EQ(given.frames.toImage().levels, composed.frames.toImage().levels);
+  ASSERT_EQ(given.record.labels.size(), 1u);
+  EXPECT_FALSE(given.record.labels[0].ellipsised);
+  // The record keeps the text as the book gave it.
+  EXPECT_EQ(given.record.labels[0].text, decomposed);
+}
+
 TEST(Basics, OneLongWordIsBrokenAndEllipsised) {
   Scene scene;
   const std::string word(80, 'm');
