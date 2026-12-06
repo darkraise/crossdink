@@ -10,6 +10,7 @@
 #include "dataset/Dataset.h"
 #include "dink/screens/Home.h"
 #include "dink/ui/Actions.h"
+#include "dink/ui/Compose.h"
 #include "dink/ui/DinkTokens.h"
 #include "dink/ui/Format.h"
 #include "dink/ui/Layout.h"
@@ -414,4 +415,30 @@ TEST(Format, QuotedTextIsCutToItsBudget) {
   EXPECT_STREQ(text, "Couldn't open S\xE1\xBB\x91 \xC4\x90.... The file is missing.");
   dink::ui::formatQuoting(text, sizeof(text), StringId::CouldntOpenMissing, Lang::En, nullptr, 4);
   EXPECT_STREQ(text, "Couldn't open . The file is missing.");
+}
+
+TEST(Format, QuotingCountsALetterWithItsMarksOnce) {
+  // The dataset's decomposed title is 24 letters once each is joined with its marks.
+  const char* decomposed = dink::boards::fixtures().books[dink::boards::kBookDecomposed].title;
+  const std::string joined = dink::ui::composed(decomposed);
+  ASSERT_NE(joined, decomposed);
+
+  char fromParts[tokens::kMessageBytes];
+  char fromLetters[tokens::kMessageBytes];
+  for (const uint8_t budget : {uint8_t{24}, uint8_t{19}, uint8_t{4}}) {
+    dink::ui::formatQuoting(fromParts, sizeof(fromParts), StringId::CouldntOpenMissing, Lang::En, decomposed, budget);
+    dink::ui::formatQuoting(fromLetters, sizeof(fromLetters), StringId::CouldntOpenMissing, Lang::En, joined.c_str(),
+                            budget);
+    EXPECT_STREQ(fromParts, fromLetters) << static_cast<int>(budget);
+  }
+  dink::ui::formatQuoting(fromParts, sizeof(fromParts), StringId::CouldntOpenMissing, Lang::En, decomposed, 24);
+  EXPECT_EQ(std::string(fromParts).find("..."), std::string::npos) << fromParts;
+}
+
+TEST(Format, ProgressStopsAtTheEnd) {
+  char text[tokens::kTextBytes];
+  dink::ui::formatProgress(text, sizeof(text), tokens::kPermilleMax);
+  EXPECT_STREQ(text, "100%");
+  dink::ui::formatProgress(text, sizeof(text), 2600);
+  EXPECT_STREQ(text, "100%");
 }

@@ -180,6 +180,7 @@ static_assert(sizeof(kStrings) / sizeof(kStrings[0]) == static_cast<size_t>(Stri
 }  // namespace
 
 const char* tr(StringId id, Lang lang) {
+  if (id >= StringId::Count) return "";
   const Entry& entry = kStrings[static_cast<size_t>(id)];
   return lang == Lang::Vi ? entry.vi : entry.en;
 }

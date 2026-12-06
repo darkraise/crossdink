@@ -18,4 +18,8 @@ void sheet(Canvas& canvas, UiFrame& frame, fui::Rect rect, const SheetProps& pro
 // the screen margin.
 fui::Rect sheetContent(Canvas& canvas, fui::Rect rect, const SheetProps& props);
 
+// The bare ground of a bar that stands over a page: paper over what the page
+// drew there, with no panel, grabber or outline.
+void overlayBand(Canvas& canvas, fui::Rect rect);
+
 }  // namespace dink::ui

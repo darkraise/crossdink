@@ -104,8 +104,12 @@ void recordLabel(Canvas& canvas, fui::Rect rect, int16_t stringId, const char* t
 
 fui::Rect declare(Canvas& canvas, UiFrame& frame, fui::Rect hit, Action action, int16_t value, uint8_t layer, bool key,
                   uint16_t inputMask = fui::InputDefault) {
-  frame.hit(hit, static_cast<fui::ActionId>(action), value, inputMask);
+  const bool routed = frame.hit(hit, static_cast<fui::ActionId>(action), value, inputMask);
   if (Record* record = canvas.record()) {
+    if (!routed && action != Action::None) {
+      ++record->droppedTargets;
+      return hit;
+    }
     RecordedTarget entry;
     entry.hit = hit;
     entry.action = static_cast<uint16_t>(action);
@@ -154,8 +158,10 @@ void labelFormatted(Canvas& canvas, fui::Rect rect, StringId id, const char* tex
   recordLabel(canvas, rect, static_cast<int16_t>(id), text, 1, false);
 }
 
-uint8_t labelText(Canvas& canvas, fui::Rect rect, const char* utf8, FontRole role, Align align, uint8_t maxLines,
-                  Tone tone) {
+namespace {
+
+uint8_t wrapped(Canvas& canvas, fui::Rect rect, int16_t stringId, const char* utf8, FontRole role, Align align,
+                uint8_t maxLines, Tone tone) {
   fui::TextStyle style;
   style.font = fontId(canvas.fonts(), role);
   style.color = paint(tone).color;
@@ -170,8 +176,23 @@ uint8_t labelText(Canvas& canvas, fui::Rect rect, const char* utf8, FontRole rol
     canvas.target().text(fui::Rect{rect.x, y, rect.width, lineHeight}, line.c_str(), style);
     y = static_cast<int16_t>(y + lineHeight);
   }
-  recordLabel(canvas, rect, -1, utf8, static_cast<uint8_t>(lines.size()), ellipsised);
+  recordLabel(canvas, rect, stringId, utf8, static_cast<uint8_t>(lines.size()), ellipsised);
+  if (ellipsised && stringId >= 0) {
+    if (Record* record = canvas.record()) record->truncatedLabels.push_back(stringId);
+  }
   return static_cast<uint8_t>(lines.size());
+}
+
+}  // namespace
+
+uint8_t labelText(Canvas& canvas, fui::Rect rect, const char* utf8, FontRole role, Align align, uint8_t maxLines,
+                  Tone tone) {
+  return wrapped(canvas, rect, -1, utf8, role, align, maxLines, tone);
+}
+
+uint8_t labelWrapped(Canvas& canvas, fui::Rect rect, StringId id, const char* text, FontRole role, Align align,
+                     uint8_t maxLines, Tone tone) {
+  return wrapped(canvas, rect, static_cast<int16_t>(id), text, role, align, maxLines, tone);
 }
 
 void label(Canvas& canvas, fui::Rect block, const ReadingLine* lines, uint16_t lineCount, const ReadingStyle& style) {
@@ -181,6 +202,7 @@ void label(Canvas& canvas, fui::Rect block, const ReadingLine* lines, uint16_t l
 void rule(Canvas& canvas, fui::Rect rect) { canvas.target().fill(rect, paint(Tone::Ink)); }
 
 void icon(Canvas& canvas, fui::Rect rect, IconId id, Tone tone) {
+  if (id >= IconId::Count) return;
   fui::BitmapRef bitmap;
   bitmap.data = iconMask(id).bits;
   bitmap.width = static_cast<uint16_t>(tokens::kIconSize);

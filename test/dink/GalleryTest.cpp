@@ -6,6 +6,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "BoardRunner.h"
@@ -249,10 +250,15 @@ TEST(Gallery, MatrixAndCopyPages) {
   // of the table that it drew as plain text, as the notice screens do.
   size_t byId = 0;
   size_t byText = 0;
-  for (const char* name : {"home", "no-sd-card"}) {
+  // The Quick panel's light-off state draws the entry "Off" as a slider's value, which is data text.
+  const std::pair<const char*, const char*> shown[] = {
+      {"home", nullptr}, {"no-sd-card", nullptr}, {"quick-panel", "light-off"}};
+  for (const auto& [name, stateName] : shown) {
     const BoardDef* board = dink::test::findBoard(name);
     ASSERT_NE(board, nullptr);
-    const StateDef& state = board->states[0];
+    const StateDef* found = stateName == nullptr ? &board->states[0] : dink::test::findState(*board, stateName);
+    ASSERT_NE(found, nullptr) << name;
+    const StateDef& state = *found;
     const std::string link = std::string("href=\"") + board->name + ".html#" + state.name + "\"";
     const dink::sim::RenderResult shot =
         dink::sim::render(*board, state, dink::ui::Theme::Light, dink::ui::Lang::En, false);

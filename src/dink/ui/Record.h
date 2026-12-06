@@ -29,6 +29,8 @@ struct RecordedLabel {
 // What one render drew, for the rules that are checked on every board.
 struct Record {
   std::vector<RecordedTarget> targets;
+  // Targets the frame had no room left for: they are routed to nothing.
+  uint16_t droppedTargets = 0;
   std::vector<fui::Rect> imageRects;
   std::vector<fui::Rect> textRects;
   std::vector<int16_t> truncatedLabels;

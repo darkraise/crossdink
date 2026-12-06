@@ -38,7 +38,7 @@ FONT_ROOT = "src/dink/assets/fonts"
 FONT_FILES = frozenset(("Bitter-wght.ttf", "Literata-Regular.ttf"))
 
 MAX_RAW_VALUE = 2
-PRIMITIVES = ("fill", "stroke", "line", "triangle", "text", "bitmap", "image", "readingText")
+PRIMITIVES = ("fill", "stroke", "line", "triangle", "text", "bitmap", "image", "readingText", "cover")
 
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*([<"])([^>"\n]+)[>"]', re.MULTILINE)
 GRAY16_DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+FREEINK_UI_GRAY16\b", re.MULTILINE)

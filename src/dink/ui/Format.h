@@ -9,7 +9,9 @@
 namespace dink::ui {
 
 // The text of a number a view shows. Each writes at most `size` bytes with
-// the terminator, keeping what fits; tokens::kTextBytes holds every one.
+// the terminator, keeping what fits. tokens::kTextBytes holds a number, a
+// clock or a counted pattern; text that quotes or joins other text needs
+// tokens::kMessageBytes.
 
 // "48%" for 48.
 void formatPercent(char* out, size_t size, uint8_t percent);

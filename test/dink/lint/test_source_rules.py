@@ -89,6 +89,7 @@ class Rules(unittest.TestCase):
         self.assert_fails(
             "src/dink/screens/X.cpp", "void f(Canvas* canvas) { canvas->readingText(r, l, n, s); }\n", "primitive"
         )
+        self.assert_fails("src/dink/screens/X.cpp", "void f(Canvas& canvas) { canvas.cover(bar); }\n", "primitive")
 
     def test_allowed_constructs(self):
         self.assert_passes(
@@ -99,6 +100,8 @@ class Rules(unittest.TestCase):
         self.assert_passes("test/dink/BoardRulesTest.cpp", "float y;\n")
         self.assert_passes("src/dink/ui/X.cpp", "// a float in a comment\nconst char* f() { return \"double\"; }\n")
         self.assert_passes("src/dink/ui/components/X.cpp", "void f(Canvas& canvas) { canvas.target().fill(r, p); }\n")
+        self.assert_passes("src/dink/ui/components/X.cpp", "void f(Canvas& canvas) { canvas.cover(rect); }\n")
+        self.assert_passes("src/dink/screens/X.cpp", "void f(State& state) { state.cover = fixtures.cover; }\n")
         self.assert_passes("src/dink/ui/X.cpp", "int runtime(int lineTime);\nint f() { return runtime(1); }\n")
 
     def test_includes_that_resolve(self):

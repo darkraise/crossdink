@@ -155,7 +155,9 @@ TEST(BoardRules, TargetsMeetTheErgonomics) {
     if (isNegative(state)) return;
     for (const Lang lang : {Lang::En, Lang::Vi}) {
       const RenderResult shot = dink::sim::render(board, state, Theme::Light, lang, landscape);
+      ASSERT_FALSE(shot.image.levels.empty()) << dink::test::nameOf(board, state);
       EXPECT_EQ(ergonomicsFailures(shot.record), 0u) << dink::test::nameOf(board, state);
+      EXPECT_EQ(shot.record.droppedTargets, 0) << dink::test::nameOf(board, state);
     }
   });
 
@@ -204,6 +206,7 @@ TEST(BoardRules, NoFixedLabelIsTruncated) {
     if (isNegative(state)) return;
     for (const Lang lang : {Lang::En, Lang::Vi}) {
       const RenderResult shot = dink::sim::render(board, state, Theme::Light, lang, landscape);
+      ASSERT_FALSE(shot.image.levels.empty()) << dink::test::nameOf(board, state);
       EXPECT_EQ(truncationFailures(shot.record), 0u) << dink::test::nameOf(board, state);
     }
   });
@@ -231,6 +234,7 @@ TEST(BoardRules, ListsPageAndNeverScroll) {
     for (const Lang lang : {Lang::En, Lang::Vi}) {
       const RenderResult shot = dink::sim::render(board, state, Theme::Light, lang, landscape);
       const std::string name = dink::test::nameOf(board, state);
+      ASSERT_FALSE(shot.image.levels.empty()) << name;
       EXPECT_FALSE(shot.record.scrollIndicator) << name;
       if ((state.flags & dink::boards::kPagedList) != 0) {
         EXPECT_TRUE(shot.record.pager) << name;

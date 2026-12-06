@@ -33,6 +33,7 @@ void drawFirmwareUpdate(ui::Canvas& canvas, ui::UiFrame& frame, const FirmwareUp
     case FirmwareUpdateStage::Found:
       naming(message, sizeof(message), canvas, StringId::VersionReady, state.version);
       props.title = StringId::UpdateAvailable;
+      props.message = StringId::VersionReady;
       props.messageText = message;
       props.secondary = NoticeButton{StringId::NotNow, Action::Dismiss};
       props.primary = NoticeButton{StringId::Install, Action::InstallUpdate};
@@ -45,6 +46,7 @@ void drawFirmwareUpdate(ui::Canvas& canvas, ui::UiFrame& frame, const FirmwareUp
     case FirmwareUpdateStage::Updated:
       naming(message, sizeof(message), canvas, StringId::NowOnVersion, state.version);
       props.title = StringId::Updated;
+      props.message = StringId::NowOnVersion;
       props.messageText = message;
       props.primary = NoticeButton{StringId::Continue, Action::Dismiss};
       break;

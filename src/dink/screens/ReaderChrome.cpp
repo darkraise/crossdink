@@ -11,6 +11,7 @@
 #include "dink/ui/Strings.h"
 #include "dink/ui/components/Button.h"
 #include "dink/ui/components/HeaderBar.h"
+#include "dink/ui/components/Sheet.h"
 #include "dink/ui/components/SliderRow.h"
 
 namespace dink {
@@ -49,7 +50,7 @@ constexpr uint8_t kButtonCount = sizeof(kButtons) / sizeof(kButtons[0]);
 void drawTopBar(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect screen, fui::Rect body,
                 const ReaderChromeState& state) {
   const fui::Rect bar{screen.x, screen.y, screen.width, tokens::kHeaderHeight};
-  canvas.cover(bar);
+  ui::overlayBand(canvas, bar);
 
   ui::HeaderBarProps props;
   props.title = state.bookTitle;
@@ -144,7 +145,7 @@ void drawBottomBar(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect screen, fui
                    const ReaderChromeState& state) {
   const fui::Rect bar{screen.x, static_cast<int16_t>(screen.bottom() - kBottomBarHeight), screen.width,
                       kBottomBarHeight};
-  canvas.cover(bar);
+  ui::overlayBand(canvas, bar);
   ui::rule(canvas, fui::Rect{body.x, bar.y, body.width, tokens::kHairline});
 
   const fui::Rect scrubberRow{body.x, static_cast<int16_t>(bar.y + tokens::kSpace2), body.width, tokens::kTouchTarget};

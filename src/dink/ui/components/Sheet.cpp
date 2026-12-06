@@ -21,6 +21,8 @@ fui::Rect sheetContent(Canvas& canvas, fui::Rect rect, const SheetProps& props) 
                    static_cast<int16_t>(rect.height - top - tokens::kSpace3)};
 }
 
+void overlayBand(Canvas& canvas, fui::Rect rect) { canvas.cover(rect); }
+
 void sheet(Canvas& canvas, UiFrame& frame, fui::Rect rect, const SheetProps& props) {
   // A sheet stands on whatever the screen shows.
   canvas.cover(rect);

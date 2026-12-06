@@ -1,5 +1,10 @@
 #include "dink/ui/Format.h"
 
+#include <string>
+
+#include "dink/ui/Compose.h"
+#include "dink/ui/DinkTokens.h"
+
 namespace dink::ui {
 
 namespace {
@@ -61,7 +66,8 @@ void formatPercent(char* out, size_t size, uint8_t percent) {
 }
 
 void formatProgress(char* out, size_t size, uint16_t permille) {
-  formatPercent(out, size, static_cast<uint8_t>(permille / kPermillePerPercent));
+  const uint16_t shown = permille > tokens::kPermilleMax ? tokens::kPermilleMax : permille;
+  formatPercent(out, size, static_cast<uint8_t>(shown / kPermillePerPercent));
 }
 
 void formatClock(char* out, size_t size, uint16_t minuteOfDay) {
@@ -93,7 +99,9 @@ void formatQuoting(char* out, size_t size, StringId pattern, Lang lang, const ch
     }
     ++p;
     uint8_t characters = 0;
-    const char* c = text == nullptr ? "" : text;
+    // Counted and cut as written: a letter stored with its marks apart is one.
+    const std::string whole = composed(text);
+    const char* c = whole.c_str();
     for (; *c != '\0'; ++c) {
       if (startsCharacter(*c) && characters++ == maxChars) break;
       writer.put(*c);

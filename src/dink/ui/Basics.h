@@ -32,6 +32,12 @@ void labelFormatted(Canvas& canvas, fui::Rect rect, StringId id, const char* tex
 uint8_t labelText(Canvas& canvas, fui::Rect rect, const char* utf8, FontRole role, Align align, uint8_t maxLines,
                   Tone tone = Tone::Ink);
 
+// Fixed copy too long for one line: `text` is the entry `id`, or was formatted
+// from it. Wrapped as labelText wraps, recorded under its id, and a cut is a
+// truncated label as it is for label().
+uint8_t labelWrapped(Canvas& canvas, fui::Rect rect, StringId id, const char* text, FontRole role, Align align,
+                     uint8_t maxLines, Tone tone = Tone::Ink);
+
 // Reading text in the Reading role: lines someone else laid out, drawn in the
 // serif face at the style's size and kept inside `block`.
 void label(Canvas& canvas, fui::Rect block, const ReadingLine* lines, uint16_t lineCount, const ReadingStyle& style);

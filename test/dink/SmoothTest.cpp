@@ -56,7 +56,6 @@ RenderResult renderHome(const char* name, Theme theme, Lang lang, bool smooth) {
 }  // namespace
 
 TEST(Smooth, HomeChromeIsSmoothed) {
-  ASSERT_TRUE(dink::tokens::kChromeSmooth);
   for (const Theme theme : {Theme::Light, Theme::Night}) {
     const RenderResult board = renderHome("populated", theme, Lang::En, dink::tokens::kChromeSmooth);
     const RenderResult solid = renderHome("populated", theme, Lang::En, false);

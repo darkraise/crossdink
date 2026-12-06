@@ -27,6 +27,7 @@ void bookRow(Canvas& canvas, UiFrame& frame, fui::Rect rect, const BookRowProps&
   list.sidePadding = 0;
   list.scrollIndicator = false;
   fui::list(frame, box, list);
+  if (Record* record = canvas.record()) record->scrollIndicator = record->scrollIndicator || list.scrollIndicator;
 
   fui::Rect text{static_cast<int16_t>(box.x + tokens::kSpace2), box.y,
                  static_cast<int16_t>(box.width - 2 * tokens::kSpace2), box.height};

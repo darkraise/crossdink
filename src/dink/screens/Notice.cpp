@@ -33,10 +33,13 @@ void drawButton(ui::Canvas& canvas, ui::UiFrame& frame, fui::Rect row, const Not
 // Wrapped copy from `y` down, centred; returns where it ends. A block taller
 // than its rectangle starts at the rectangle's top, so one line's height
 // keeps the first line in place however many follow.
-int16_t drawCopy(ui::Canvas& canvas, fui::Rect body, int16_t y, const char* text, FontRole role, uint8_t maxLines) {
+int16_t drawCopy(ui::Canvas& canvas, fui::Rect body, int16_t y, StringId id, const char* text, FontRole role,
+                 uint8_t maxLines) {
   const int16_t line = ui::lineHeight(canvas, role);
-  const uint8_t lines =
-      ui::labelText(canvas, fui::Rect{body.x, y, body.width, line}, text, role, Align::Centre, maxLines);
+  const fui::Rect first{body.x, y, body.width, line};
+  const uint8_t lines = id == StringId::Count
+                            ? ui::labelText(canvas, first, text, role, Align::Centre, maxLines)
+                            : ui::labelWrapped(canvas, first, id, text, role, Align::Centre, maxLines);
   return static_cast<int16_t>(y + lines * line);
 }
 
@@ -47,13 +50,13 @@ fui::Rect drawNotice(ui::Canvas& canvas, ui::UiFrame& frame, const NoticeProps& 
 
   int16_t y = static_cast<int16_t>(body.y + 2 * tokens::kTouchTarget);
   if (props.title != StringId::Count) {
-    y = drawCopy(canvas, body, y, ui::tr(props.title, canvas.lang()), kTitleRole, tokens::kTitleLines);
+    y = drawCopy(canvas, body, y, props.title, ui::tr(props.title, canvas.lang()), kTitleRole, tokens::kTitleLines);
     y = static_cast<int16_t>(y + tokens::kSpace3);
   }
   const char* message = props.messageText;
   if (message == nullptr && props.message != StringId::Count) message = ui::tr(props.message, canvas.lang());
   if (message != nullptr) {
-    y = drawCopy(canvas, body, y, message, kMessageRole, tokens::kNoticeLines);
+    y = drawCopy(canvas, body, y, props.message, message, kMessageRole, tokens::kNoticeLines);
     y = static_cast<int16_t>(y + tokens::kSpace3);
   }
 

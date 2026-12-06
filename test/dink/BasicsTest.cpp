@@ -277,3 +277,44 @@ TEST(Record, JsonListsEveryField) {
             "{\"targets\":[],\"imageRects\":[],\"textRects\":[],\"truncatedLabels\":[],\"labels\":[],"
             "\"pager\":false,\"scrollIndicator\":false}\n");
 }
+
+TEST(Basics, ATargetTheFrameHasNoRoomForIsCountedNotRecorded) {
+  Scene scene;
+  for (size_t i = 0; i <= tokens::kMaxInteractions; ++i) {
+    ui::target(*scene.canvas, *scene.frame, fui::Rect{200, 300, 104, 104}, dink::Action::OpenTab,
+               static_cast<int16_t>(i), 0);
+  }
+  EXPECT_EQ(scene.record.targets.size(), tokens::kMaxInteractions);
+  EXPECT_EQ(scene.record.droppedTargets, 1);
+}
+
+TEST(Basics, WrappedFixedCopyKeepsItsIdAndReportsACut) {
+  const ui::StringId id = ui::StringId::InsertCard;
+  const char* copy = ui::tr(id, ui::Lang::En);
+  Scene scene;
+  const uint8_t lines =
+      ui::labelWrapped(*scene.canvas, fui::Rect{32, 100, 240, 40}, id, copy, ui::FontRole::Body, ui::Align::Centre, 4);
+  EXPECT_GT(lines, 1);
+  ASSERT_EQ(scene.record.labels.size(), 1u);
+  EXPECT_EQ(scene.record.labels[0].stringId, static_cast<int16_t>(id));
+  EXPECT_FALSE(scene.record.labels[0].ellipsised);
+  EXPECT_TRUE(scene.record.truncatedLabels.empty());
+
+  ui::labelWrapped(*scene.canvas, fui::Rect{32, 400, 240, 40}, id, copy, ui::FontRole::Body, ui::Align::Centre, 1);
+  ASSERT_EQ(scene.record.labels.size(), 2u);
+  EXPECT_TRUE(scene.record.labels[1].ellipsised);
+  ASSERT_EQ(scene.record.truncatedLabels.size(), 1u);
+  EXPECT_EQ(scene.record.truncatedLabels[0], static_cast<int16_t>(id));
+
+  // Data text that is cut is no failure of fixed copy.
+  ui::labelText(*scene.canvas, fui::Rect{32, 700, 240, 40}, copy, ui::FontRole::Body, ui::Align::Centre, 1);
+  EXPECT_EQ(scene.record.truncatedLabels.size(), 1u);
+}
+
+TEST(Basics, TheCountSentinelNamesNoStringAndNoIcon) {
+  EXPECT_STREQ(ui::tr(ui::StringId::Count, ui::Lang::En), "");
+  EXPECT_STREQ(ui::tr(ui::StringId::Count, ui::Lang::Vi), "");
+  Scene scene;
+  ui::icon(*scene.canvas, fui::Rect{32, 100, 104, 104}, ui::IconId::Count);
+  EXPECT_EQ(scene.ink(fui::Rect{32, 100, 104, 104}), 0u);
+}

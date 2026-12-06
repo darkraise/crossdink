@@ -206,3 +206,40 @@ TEST(Library, FilterRaisesItsIndex) {
   EXPECT_EQ(raised.action, static_cast<fui::ActionId>(Action::SetFilter));
   EXPECT_EQ(raised.value, 2);
 }
+
+TEST(Library, EveryBranchRaisesItsAction) {
+  struct Expected {
+    const char* state;
+    Action action;
+    // The last target of the action, where a state declares several.
+    bool last;
+    int16_t value;
+  };
+  const Expected expected[] = {
+      {"populated-list", Action::OpenSearch, false, 0},
+      {"populated-list", Action::OpenSort, false, 0},
+      {"populated-list", Action::NextView, false, 0},
+      {"populated-grid", Action::OpenBook, false, 0},
+      {"folders", Action::OpenFolder, false, 0},
+      {"sort", Action::SetSort, true, static_cast<int16_t>(dink::LibrarySort::Author)},
+      {"search-none", Action::ClearSearch, false, 0},
+      {"empty-first-use", Action::AddBooks, false, 0},
+      {"empty-filtered", Action::SetFilter, true, static_cast<int16_t>(dink::LibraryFilter::All)},
+      {"error", Action::RebuildIndex, false, 0},
+  };
+  for (const Expected& wanted : expected) {
+    const std::string name = std::string(wanted.state) + " " + std::to_string(static_cast<int>(wanted.action));
+    const StateDef* state = libraryState(wanted.state);
+    ASSERT_NE(state, nullptr) << name;
+    Scene scene;
+    openFrame(scene, *state, fui::InputSnapshot{});
+    scene.frame->finish();
+    const std::vector<fui::Rect> hits = hitsOf(scene.record, wanted.action);
+    ASSERT_FALSE(hits.empty()) << name;
+
+    openFrame(scene, *state, releasedAt(wanted.last ? hits.back() : hits.front()));
+    const fui::ActionEvent raised = scene.frame->finish();
+    EXPECT_EQ(raised.action, static_cast<fui::ActionId>(wanted.action)) << name;
+    EXPECT_EQ(raised.value, wanted.value) << name;
+  }
+}
