@@ -1,94 +1,139 @@
 ## Verdict
-verdict: ship a535e0d9a9553ebb
-scores: coverage 19 / fidelity 17 / states 18 / deviations 16
+verdict: ship aa27f03b46df479a
+scores: Every Item Has Evidence 18 / Built Matches Promised 18 / Every State Is Shown 18 / Deviations Are Cited 17
 
-## What was checked
+# UI proof judgement: E1 UI design system, simulator and state boards
 
-- **Inputs read:** the criteria (`ui-ux-proof.md`); the working-tree contract (spec sections 3.4, 3.5, 3.6, 3.8 and "## UI/UX contract"); the working-tree proof report; and both earlier judge reports (round 1 and round 2).
-- **Evidence opened:** every file the report cites under `.dforge/ui-ux/e1-ui-design-system/`:
-  - all 38 full-size PNGs and all 21 contact sheets;
-  - `contact-sheets.txt`, `ux-12-matrix.html`, `op-1-boards-check.txt`, `op-1-closing-test.txt`, `op-2-dimension-scan.txt` and `host-tests.txt`.
-- **Committed boards:** `docs/dink/boards/approvals.md` has fifteen rows, all `approved`. I also opened four committed images directly, because the evidence folder has no Night sheet for three of these screens:
-  - `reader-chrome/scrubbing.night.en.png`
-  - `book-sheet/in-progress.night.en.png`
-  - `library/indexing.night.en.png`
-  - `home/one-book.light.en.png`
-- **Tests read:**
-  - the `skipUnless(DINK_ACCEPTANCE_BUILT)` gate and `test_token_change_is_caught` in `tools/dink/tests/test_e1_closing.py`;
-  - `ReaderChrome.ScrubbingShowsItsTarget`, which asserts "Ch. 9 · 71%" both drawn and absent at rest;
-  - `Home.OneBookHidesTheReadingShelf` and `Home.IndexingLineStandsAboveTheTabBar`.
-  - The host-test log shows all 179 tests passing, including those tests, `dink-boards-check` and `dink-source-rules`.
-- **Limit of this seat:** I have no shell, so I could not run `git diff` on the spec. Instead I compared each 3.8 row in the working tree directly with the approved boards. I also searched `docs/` for the old wording ("71 %", "hero only", "beside the pager").
+Judged afresh on 2026-12-07 against the contract as it now reads
+(`docs/dforge/specs/2026-12-04-e1-ui-design-system-design.md`, "## UI/UX contract" and
+sections 3.4, 3.5 and 3.8), at branch `auto/e1-ui-design-system`, HEAD `2bdc3280`.
+No earlier judge report was read. No command was run; everything below comes from
+files opened with Read, Grep and Glob.
 
-## The changes since round 2, verified
+## What was opened
 
-| Claim | Holds? | What shows it |
+- Criteria, the whole spec (all 957 lines) and the proof report.
+- Every one of the 77 PNG files under `.dforge/ui-ux/e1-ui-design-system/`: 46
+  full-size states and 31 contact sheets (the three light and three night Components
+  sheets, fourteen light screen sheets, five night screen sheets), read against
+  `contact-sheets.txt`.
+- The text evidence: `host-tests.txt`, `op-1-boards-check.txt`, `op-1-closing-test.txt`,
+  `op-2-dimension-scan.txt`, `op-1-approvals.md`, `ux-12-matrix.html` (all fourteen rows).
+- The binding record: `docs/dink/boards/approvals.md` (identical to the evidence copy),
+  the file lists of the `home`, `text-sheet` and `components` board folders, and nine
+  committed board images opened at full size as a cross-check: `settings/worst-case.light.vi`,
+  `text-sheet/worst-case.light.en`, `text-sheet/applying.light.en` and `.night.en`,
+  `home/indexing.light.en`, `home/worst-case.light.vi`, `reader-chrome/shown.night.en`,
+  `book-sheet/in-progress.night.en`, `firmware-update/installing.night.en`.
+- Test sources: `TokensTest.cpp`, `CompletenessTest.cpp` and `BoardRulesTest.cpp` in
+  full; the named tests in `ComponentsTest.cpp`, `TextSheetTest.cpp`, `QuickPanelTest.cpp`,
+  `CanvasTest.cpp`, `BasicsTest.cpp`, `DatasetTest.cpp`, `SmoothTest.cpp` and
+  `GalleryTest.cpp`; `tools/dink/tests/test_e1_closing.py` in full; the test list of
+  `test_boards.py`; the `dink-source-rules` and `dink-boards-check` definitions in
+  `test/dink/CMakeLists.txt` and the rule list of `test/dink/lint/source_rules.py`.
+- Source the UI-1 sentence names: `src/dink/ui/DinkTokens.h` in full, `Tone` in
+  `Theme.h`, `FontRole` in `Fonts.h`, `toThemeTokens()` in `Theme.cpp`.
+
+Not opened: the remaining committed board images (546 in all). Their equality with a
+fresh render rests on `dink-boards-check` (passed, test 193 of 193) and on
+`op-1-boards-check.txt` (exit 0 for `--check` and `--approved`).
+
+## Item by item
+
+| ID | Finding | What I saw |
 |---|---|---|
-| Spec 3.8 Home `one book` rewritten to match the board | yes | Line 449 now reads "the hero and the Recently added shelf, which holds the same book; the Reading shelf is hidden when the hero is its only book". `ui-12-…-home-one-book.png` and the committed `home/one-book.light.en.png` show exactly that. |
-| Spec 3.8 Library `indexing` rewritten | yes | Line 471 now reads "the status line on its own line above the pager; rows not yet read show the file name as title". The light evidence image and the committed Night image both show "Indexing 1,240 of 5,012" on its own line above "Page 1 of 310", and two file-name rows. |
-| Spec 3.8 Reader chrome `scrubbing` rewritten | yes | Line 501 now reads "Ch. 9 · 71%". The light evidence image, the committed Night image and the Components slider image all show the unspaced form. No "71 %" is left anywhere in the spec. |
-| Spec 3.8 Book sheet first action rewritten | yes | Line 520 now reads "Continue reading" (and line 521 "Start in place of Continue reading"). The light and Night in-progress images show "Continue reading". |
-| UI-12 row cites all four differences with the owner's words | yes | It quotes (1) "Keep as built (Recommended)" and (2) "'14%' everywhere (Recommended)", both dated 2026-12-06. It cites (3) and (4) as the owner's 2026-12-06 "approve" of the Library and Book sheet boards. The approval record has library and book-sheet rows dated 2026-12-06 with the words "approve", and a reader-chrome row dated 2026-12-06. Answers (1) and (2) appear only in the report's own quotes, which the criteria accept as a citation of the user's answer. No other file in the repository carries them. |
-| The old overclaim ("every other state is as 3.8 lists it") is gone | yes | The note no longer claims it. I compared every state on the fourteen light sheets against its 3.8 row and found no further uncited difference in components, hierarchy or copy. |
-| Log of the gated closing test | yes | `op-1-closing-test.txt` shows `DINK_ACCEPTANCE_BUILT=1`, four tests run (including `test_token_change_is_caught`), "OK" and `exit=0`. The run is stamped "b782ca39 plus the uncommitted spec write-back", so the only change from the proven commit is the spec text. |
+| UI-1 | holds | `DinkTokens.h` holds the product sizes (104, 16, 26/34/44/56, 32, 28 to 72 step 2 default 44, 24 to 96, 24), the weights 400 and 600, `kChromeSmooth`, and the focus ring gap and width. `Tone { Ink, Paper }` is in `Theme.h`; `FontRole` with four regular, four strong and Reading is in `Fonts.h`. `Tokens.ProductValues` asserts each product value. The basics image shows the four sizes in both weights, the rule, thirteen icons and a cover, black on white in Light and white on black in Night with the cover unchanged. `source_rules.py` carries the toolkit-colour and literal rules; `dink-source-rules` passed |
+| UI-2 | holds | The three Components sheets show 72 states in each theme; I matched each against the 3.5 table and all seventeen components appear in every control state listed, including the new `setting-row-disabled`. The basics page shows label, rule, icon and image. `Components.BoardListsTheStatesOfSpecTable` and `SetIsSeventeen` pin the list; `DisabledIsNotGray` and `DisabledSettingRowDeclaresNoTarget` hold the disabled treatment; the keyboard is ten keys across the full width with no diacritic keys |
+| UI-12 | holds | Fourteen light screen sheets, each matched state by state against its 3.8 table: Home 15, Library 18, Reading page 16, Reader chrome 9, Text sheet 7, Quick panel 16, Book sheet 8, Settings 14, First-run setup 5, Sleep screen 6, No SD card 2, Low battery 2, Crash report 2, Firmware update 5. Every state 3.8 names is present and shows what its row says, including the four rows written back (Home one book, Library indexing, Reader chrome scrubbing "Ch. 9 · 71%", Book sheet "Continue reading") and the two finishing fixes (Text sheet applying with settings disabled and Cancel live; Quick panel Wi-Fi disabled with "Connecting…") |
+| UX-12 | holds | The matrix page has fourteen rows and nine columns with no empty cell; each cell is a linked state, a "none" with its reason, or "deferred to" a named epic with its reason, and it agrees with the 3.8 matrix line for line. `Completeness.EveryCatalogueStateIsAnswered` enforces one state or one reasoned note per cell |
+| OP-1 | holds | Fifteen rows in `approvals.md`, all `approved`, with date, quoted words and manifest hash. `--check` and `--approved` exit 0 on 546 images. `test_token_change_is_caught` ran unskipped (4 tests OK in 217 s) and I read it: it changes `kScreenMargin` in a scratch tree and asserts exit 1 with board, image, pixel count and box, then `--update`, `pending` rows and a failing `--approved` |
+| OP-2 | holds | The dimension scan reports 510 images at 684x1216 and 36 at 1216x684, all 36 on the Reading page, 197 upright English images per theme, none of another size. The two landscape images and the Night Home image open at the stated sizes. `Completeness.EveryStateHasBothThemes` reads each PNG and asserts its size in both themes |
+| OP-3 | holds | Home worst case: 120-character Vietnamese title on two lines ending in an ellipsis, no author and no gap, placeholder cover, Reading (37) with four tiles and All, 0% and 100%. Library worst case: Page 1 of 1,250, an ellipsised title, a file-name-only row, the missing-glyph box, and "Tiếng Việt cho người đọc" drawn whole, in English and in Vietnamese. Reading page worst case: Vietnamese at 72 px with 96 px margins. `Dataset.HoldsEveryWorstCase` and `Basics.DecomposedTextDrawsAsComposed` back it |
+| OP-6 | holds | Library and Settings lists show "Page 1 of N" pagers and no scroll track; `BoardRules.ListsPageAndNeverScroll` sweeps every state in both languages |
 
-## Per-item findings
+## Scores
 
-| ID | Evidence shows it? | Note |
-|---|---|---|
-| UI-1 | yes | The Basics images show caption 26, body 34, title 44 and heading 56 in regular and strong weights, plus the rule, fourteen icons and a cover image. Chrome is black on white in Light and the inverse in Night; the cover is not inverted, as 3.3 says. `ChromeIsOneBit` and `dink-source-rules` pass in the log. |
-| UI-2 | yes | The six sheets show all 71 Components states in `contact-sheets.txt` order, in Light and Night, covering every control state in the 3.5 table. No disabled state is gray. The keyboard is QWERTY, ten keys per row across the full width, with no diacritic keys. |
-| UI-12 | yes; deviation cited | Fourteen screen boards. Every state in 3.8 is on a light sheet, and five screens also have Night sheets. The committed Night images I opened match. The four differences from the pre-edit spec are cited and written back. |
-| UX-12 | yes | The matrix has 14 screen rows and 9 columns with no empty cell. Every "none" or "deferred" cell carries a reason, and each deferred cell names an epic (E5, E6, or "each row's epic"). |
-| OP-1 | yes | Fifteen `approved` rows. `--check` and `--approved` both exit 0 on 544 images. The gated closing test is now logged as passing. |
-| OP-2 | yes | The scan finds 508 images at 684x1216 and 36 at 1216x684, all landscape ones on the Reading page, and reports "wrong size or missing theme: none". I opened the landscape images in Light and Night. |
-| OP-3 | yes | Every worst case is shown:<br>• Library: "Page 1 of 1,250" for 5,000 books, a 120-character title ellipsised, a file-name-only row, the missing-glyph box, and "Tiếng Việt cho người đọc" drawn composed and whole in English and Vietnamese<br>• Home: Reading (37), 0% and 100%, and a two-line ellipsised title<br>• Reading page: a Vietnamese page at 72 px with 96 px margins |
-| OP-6 | yes | The lists show pagers ("Page 1 of 1,039", "Page 1 of 2") and no scroll track. This is the contract's own declared deviation. |
+**Every Item Has Evidence: 18.** Each of the eight items has a row, and every file a
+row cites exists and shows that item. Two limits keep it off 20. Night evidence in the
+proof folder covers Components and five of the fourteen screens; the other nine rest on
+the test I read and on the committed boards, of which I spot-checked four in Night.
+Vietnamese has one image in the proof folder; I opened two more committed ones.
+
+**Built Matches Promised: 18.** Components, tokens, hierarchy and copy match the 3.8
+tables and the 3.5 table as they now read. Chrome is ink and paper only, covers keep
+their grays in Night, type is Bitter for chrome and Literata for reading text. The
+evidence copies of `text-sheet/applying` match the committed board. Points off for the
+loose fits listed under Findings (none changes a promised element or its copy).
+
+**Every State Is Shown: 18.** Every data state and every control state the contract
+lists is rendered, and the forced focus, pressed and disabled states are on the boards
+in both themes. Hover, invalid and read-only are declared unreachable in 3.5. The
+keyboard-only walk is out of this contract by design (OP-4 is "Not proven in E1");
+focus order is held by `Home.FocusOrderIsReadingOrder` and the focus states are shown.
+
+**Deviations Are Cited: 17.** The one row marked deviation, UI-12, names five
+differences from the earlier wording, each with the owner's words and a date, and OP-6
+is the contract's own declared deviation. I found no uncited difference between the
+build and the contract as it now reads. Points off for the three citation weaknesses
+under Findings.
 
 ## Disputed items
 
 None.
 
-## Other findings (not disputed)
+## Findings
 
-- **Minor, confidence medium: decisions (3) and (4) rest on a board-level "approve", not on a question about the spec text.**
-  - The Library indexing placement and the Book sheet label were not put to the owner as differences from 3.8. The owner approved the boards that show them.
-  - Under 3.9 and OP-1, board approval is the defined consent and the boards are binding, so I count these as cited.
-  - The reason the report gives for (3), that the pager label fills the width, is the implementer's reason, not the owner's.
-- **Minor, confidence high: "as 3.8 asks" overstates the process.**
-  - 3.8 asks that a change be written back "in the same commit as the board's approval".
-  - The approvals landed in `b782ca39` and earlier commits. The write-back is uncommitted and will land in a later commit.
-  - The tables are now right, so nothing downstream breaks; only the wording overclaims.
-- **Minor, confidence high: old wording survives outside the contract.**
-  - The plan, line 915, still names "Ch. 9 · 71 %". The report notes this one.
-  - The plan, line 833, still says the indexing line sits "beside the pager". The report does not mention it.
-  - The product spec wireframe (`2026-12-03-crossdink-design.md`, line 266) still draws "Indexing 1,240 of 5,012 · ‹ 3/84 ›" on the pager's line.
-  - E5 builds the Library. Spec 3.8 and the binding board both say "above the pager", so E5 should follow them, but the product wireframe disagrees.
-- **Minor, confidence medium: two state looks can be confused.**
-  - Reader chrome `bookmarked` shows "set" as an inverted square around the bookmark icon. That is the same look as the header bar's pressed action on the Components board.
-  - Pressed feedback also differs between components. Rows, buttons and keys invert; the tab bar and the segmented filter show only an outline close to their focus ring. The report notes this second point.
-  - Contract 3.5 fixes neither look, and the owner approved both boards.
-- **Minor, confidence high: gaps the report states itself.**
-  - `tools/dink/check` and CI last passed at `fe1c24bb`, before the two fixes. The host-test log at `b782ca39` covers the ctest part.
-  - Reading text does not go through composition. No E1 board shows decomposed book text, and the gap is handed to the reader epic.
+Each is something the owner may want to act on; none disputes an item.
 
-## Criteria scoring
+1. **Two owner answers are recorded only in the proof report.** Severity: Important.
+   Confidence: high. "Keep as built (Recommended)" and "'14%' everywhere (Recommended)"
+   appear nowhere under `docs/` except the proof (and an earlier judge file a search hit
+   listed). The spec's Decisions section quotes only the 2026-12-07 finishing answers,
+   yet 3.8's Home `one book` and Reader chrome `scrubbing` rows were rewritten on those
+   two answers. A later reader of the spec cannot tell why those rows changed. Adding
+   both quotes to Decisions would close it.
+2. **Write-back landed one commit late.** Severity: Minor. Confidence: medium (I cannot
+   read git history; this is the report's own statement). Section 3.8 asks that a changed
+   state be written back in the same commit as the board's approval; the UI-12 row says it
+   was the commit after. Disclosed, but nothing cites a reason.
+3. **Items (3) and (4) cite a board approval, not an answer about the change.**
+   Severity: Minor. Confidence: high. The Library indexing line and the Book sheet's
+   "Continue reading" rest on the owner's "approve" of the whole board. That is the
+   mechanism 3.9 defines, so I accept it, but the owner was not asked about either
+   difference by name.
+4. **Text sheet worst case pages one font at a time.** Severity: Minor. Confidence:
+   medium. 3.8 reads "twelve card fonts with long names, paged inside the sheet". The
+   board shows a single Font row ("Noto Serif Displ…") with a pager reading "Page 3 of
+   12", so only one long name is visible and it is cut. It fits the wording loosely and
+   the owner approved the board; a reader expecting a paged list of fonts will be
+   surprised.
+5. **Home indexing line is tight.** Severity: Minor. Confidence: high. On
+   `home/indexing.light.en` the line "Indexing 1,240 of 5,012" sits in roughly 30 px
+   between the bottom of the Recently added covers and the tab bar, with no visible rule
+   above it, where the Library gives the same line its own row. No overlap.
+6. **Overlays cut reading text mid-glyph.** Severity: Minor. Confidence: high. Under the
+   reader chrome bars, the Quick panel, the Text sheet and the toasts, the line of page
+   text at the overlay's edge is drawn half-height. `TextSheet.PageStaysVisibleAboveTheSheet`
+   describes the cut as intended, and E6 re-boards the page.
+7. **Some control states look the same as others.** Severity: Minor. Confidence: high.
+   A toggle button looks identical checked and pressed; a pressed primary button looks
+   like a default secondary button; a disabled pager or stepper button is an empty box
+   with its icon gone, while a disabled Button keeps its label. The report notes the
+   pressed and pager cases for the owner's polish pass.
+8. **Copy and fixture oddities.** Severity: Minor. Confidence: medium. A finished book's
+   sheet still offers "Continue reading"; Library `empty, first use` shows the Search
+   icon with no book to search; the Night Settings renders show "Theme: Light" because
+   the fixture value is fixed.
+9. **The proof report is an uncommitted change.** Severity: Minor. Confidence: medium
+   (from the session's git status snapshot, not re-read). It should be committed with
+   the merge so the record matches what was judged.
+10. **Evidence timestamps read one day earlier than the approvals.** Severity: Minor.
+    Confidence: medium. The logs are stamped 2026-12-06T19:24Z to 19:25Z "at 2bdc3280",
+    while that commit approves boards dated 2026-12-07. This is consistent with a local
+    date east of UTC; that is my inference, not something I could confirm.
+11. **Linux pixel identity is not re-proven at this commit.** Severity: Minor.
+    Confidence: high. The report says `dink-ci` last passed at `bfe3d742`, before the fix
+    wave and the finishing fixes. This belongs to acceptance item A4, not to a contract
+    item, and the report says so plainly.
 
-- **Every Item Has Evidence (coverage), 19.**
-  - Every contract item has a row, and every cited file exists, opens and shows its item.
-  - The host-test log and the gated closing-test log are both present.
-  - One point off because the full `tools/dink/check` and CI runs predate the fixes.
-- **Built Matches Promised (fidelity), 17.**
-  - Components, tokens, hierarchy and copy match 3.5 and the written-back 3.8 across fifteen boards, in both themes and in Vietnamese where the matrix asks.
-  - Points off for the uneven pressed treatment and the bookmark-set look that matches pressed. Both are approved and outside what 3.5 fixes.
-- **Every State Is Shown (states), 18.**
-  - Every data state is on a board in Light and Night: loading, empty, error, indexing, worst case, battery and the others 3.8 lists.
-  - Every control state from 3.5 is shown: focus, pressed, disabled and checked.
-  - Hover and invalid are unreachable according to 3.5, and the contract excludes the keyboard-only walk (OP-4).
-  - Night is shown as sheets for five screens and the Components board. For the rest, the committed images and `EveryStateHasBothThemes` cover it.
-- **Deviations Are Cited (deviations), 16.**
-  - All four differences carry the owner's dated words and are written back into 3.8.
-  - OP-6 is the contract's own declaration.
-  - Points off because two of the four citations rest on a generic board "approve", because the "as 3.8 asks" claim does not fit the same-commit rule, and because the plan's line 833 is left unmentioned.
-
-Verdict: ship a535e0d9a9553ebb
+Verdict: ship aa27f03b46df479a
