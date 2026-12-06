@@ -65,7 +65,7 @@
 - `class ThresholdGlyphSource : public fui::RuntimeGlyphSource` built on a `ffont::RasterFont&` and a `uint8_t threshold`; `glyph()` returns coverage cut to 0 or 255 for a glyph of any size. `class CoverageGlyphSource` keeps coverage.
 - `enum class FontRole : uint8_t { Caption, Body, Title, Heading, CaptionStrong, BodyStrong, TitleStrong, HeadingStrong, Reading }`. The eight chrome roles own toolkit slots 0 to 7; `Reading` is assigned a slot per render.
 - `struct FontBytes { const uint8_t* data; uint32_t size; }` and `struct FontSet { FontBytes sans, sansStrong, serif; }`: the views never read a file; the simulator loads the bytes and passes them in.
-- Bundled files, under `src/dink/assets/fonts/`: `BeVietnamPro-Regular.ttf`, one stronger weight chosen in the look round (until then `BeVietnamPro-SemiBold.ttf`), `Literata-Regular.ttf`, `OFL-BeVietnamPro.txt`, `OFL-Literata.txt`, `SOURCES.md`.
+- Bundled files, under `src/dink/assets/fonts/`: `BeVietnamPro-Regular.ttf`, one stronger weight chosen in the look round (until then `BeVietnamPro-SemiBold.ttf`), `Literata-Regular.ttf`, `OFL-BeVietnamPro.txt`, `OFL-Literata.txt`; beside the folder, `src/dink/assets/FONT-SOURCES.md`.
 
 **C5. Canvas and record** (`src/dink/ui/Canvas.h`, `Record.h`).
 - `struct CanvasInit { fui::DisplayTarget* display; fui::Orientation orientation; Theme theme; Lang lang; Record* record; const FontBindings* fonts; uint8_t* gray4; }`: `gray4` is the 4-bpp frame in the panel's native layout (C3) and is null where `FREEINK_UI_GRAY16` is off; `record` may be null, and then nothing is recorded.
@@ -219,7 +219,7 @@ Expected: the CMake configure fails because `test/dink/CMakeLists.txt` does not 
 
 - [ ] **Step 4: Implement**
 
-1. Download the four files of C4 with `curl --fail --max-time 600` from the URLs in Assumptions into `src/dink/assets/fonts/`, save each family's `OFL.txt` under the name C4 gives, and write `SOURCES.md` with each file's URL, download date and SHA-256. Stop and report if a download fails.
+1. Download the four files of C4 with `curl --fail --max-time 600` from the URLs in Assumptions into `src/dink/assets/fonts/`, save each family's `OFL.txt` under the name C4 gives, and write `src/dink/assets/FONT-SOURCES.md` with each file's URL, download date and SHA-256. Stop and report if a download fails.
 2. Write `src/dink/ui/Toolkit.h` as C0 states (the `UiFrame` alias of C6 joins it in Task 2, when the token exists). Write two `.gitattributes` files: `test/dink/.gitattributes` holds `* text eol=lf`, `*.png binary` and `*.g4 binary`; `src/dink/.gitattributes` holds `*.ttf binary` and `*.otf binary`. (`docs/dink/boards/.gitattributes` arrives in Task 11.)
 3. `font_options.py` as C2 states; resolve `extends` chains and `${...}` references to other sections' `build_flags`.
 4. `Png.cpp`: a chunk writer and reader over `miniz.c` compiled with deflate enabled (C1); filter type 0 on every row; `IHDR`, one `IDAT`, `IEND`; the reader accepts only what the writer produces and returns false otherwise.
@@ -619,7 +619,7 @@ Commit as `feat(dink): add the Home view`.
 - Create (removed again in this task): `src/dink/ui/Looks.h`, `test/dink/catalogue/LookBoard.cpp`
 - Modify: `src/dink/ui/DinkTokens.h`, `src/dink/ui/components/*.cpp`, `src/dink/screens/Home.cpp`, `docs/dforge/ui-ux/profile.md`
 - Modify: `test/dink/lint/source_rules.py`, `test/dink/lint/test_source_rules.py`
-- Modify: `tools/dink/simulator/FontLoader.h`, `tools/dink/simulator/FontLoader.cpp`, `src/dink/assets/fonts/SOURCES.md`, `test/dink/fixtures/covers/`
+- Modify: `tools/dink/simulator/FontLoader.h`, `tools/dink/simulator/FontLoader.cpp`, `src/dink/assets/FONT-SOURCES.md`, `test/dink/fixtures/covers/`
 - Test: `test/dink/LookTest.cpp`
 
 **Interfaces:**
@@ -654,7 +654,7 @@ Follow C9 with the gate name `look pick`, pointing the owner at `look.html`. The
 - [ ] **Step 5: Fix the look**
 
 1. Write the picked values into `DinkTokens.h`, delete `Looks.h`, `LookBoard.cpp` and `LookTest.cpp`, and remove the look parameter and the `strongFile` argument (the picked strong face becomes the loader's constant), so no trace of the other variants stays in the tree.
-2. Keep only the weights of Be Vietnam Pro the pick uses, at most two, under `src/dink/assets/fonts/`, updating `SOURCES.md`; C4's second weight is the picked strong face. If the pick changes a cover-size token, run `make_covers.py` again (Task 6) and commit the files.
+2. Keep only the weights of Be Vietnam Pro the pick uses, at most two, under `src/dink/assets/fonts/`, updating `src/dink/assets/FONT-SOURCES.md`; C4's second weight is the picked strong face. If the pick changes a cover-size token, run `make_covers.py` again (Task 6) and commit the files.
 3. Before deleting anything, add two checks to `test/dink/lint/source_rules.py` with their unit test `test/dink/lint/test_source_rules.py::Rules.test_look_leftovers`: given a temporary tree holding `src/dink/ui/Looks.h`, the lint exits 1 and prints `source-rules: look-leftover: src/dink/ui/Looks.h:1` (the same for `test/dink/catalogue/LookBoard.cpp`); given three files matching `src/dink/assets/fonts/BeVietnamPro-*.ttf`, it prints `source-rules: font-weights: src/dink/assets/fonts:1`; with neither it exits 0. Run the Task check and see `dink-source-rules` fail on the real tree, then do items 1 and 2 and see it pass.
 
 - [ ] **Step 6: Run the tests and commit**
@@ -830,7 +830,7 @@ Run: the Task check. Expected: build failure on the missing header.
 
 - [ ] **Step 3: Implement**
 
-The view and its states as the Library table of spec 3.8 describes them, with its quoted copy in both languages. The view shows the page it is given: `LibraryState` carries the visible rows, the page number and the page count, and does no filtering, sorting or searching of its own. The `indexing` state shows the status-strip variant beside the pager and file names as titles. The `worst-case` state uses the 5,000-record fixtures.
+The view and its states as the Library table of spec 3.8 describes them, with its quoted copy in both languages. The view shows the page it is given: `LibraryState` carries the visible rows, the page number and the page count, and does no filtering, sorting or searching of its own. The `indexing` state shows the status line on its own line above the pager and file names as titles. The `worst-case` state uses the 5,000-record fixtures.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -912,7 +912,7 @@ Commit as `feat(dink): add the approved Reading page board`.
 - `test/dink/ReaderChromeTest.cpp::ReaderChrome.BoardHoldsEveryState` (unit): the board holds exactly `shown`, `long-title`, `bookmarked`, `scrubbing`, `no-chapters`, `focus-back`, `focus-scrubber`, `focus-text`, `pressed-contents`, with `kPopulated` on `shown`, `kWorstCase` on `long-title`, `kEmpty` on `no-chapters`, and notes `kLoading`, `kError` and `kIndexing` none with the reasons of spec 3.8's matrix; fails today because the board does not exist.
 - `ReaderChrome.BarsRaiseTheirActions` (unit): touches on Back, Bookmark, Find, Contents, Text, Light and More return `Action::Back`, `ToggleBookmark`, `FindInBook`, `OpenContents`, `OpenTextSheet`, `OpenLight`, `OpenMore`.
 - `ReaderChrome.LongTitleKeepsActionSizes` (integration): the action targets of `long-title` equal those of `shown`.
-- `ReaderChrome.ScrubbingShowsItsTarget` (integration): the `scrubbing` state draws the text "Ch. 9 · 71 %".
+- `ReaderChrome.ScrubbingShowsItsTarget` (integration): the `scrubbing` state draws the text "Ch. 9 · 71%".
 - `ReaderChrome.PageStaysBehind` (integration): the pixels between the two bars equal those of the `reading` state of `reading-page` in the same rectangle.
 
 - [ ] **Step 2: Run the tests to verify they fail**
@@ -1252,7 +1252,7 @@ Commit as `feat(dink): add the state matrix and copy pages`.
 
 - `tools/dink/tests/test_e1_closing.py::Closing.test_gates_declare_the_boards_gate` (unit): `docs/dforge/gates.md` holds a third gate whose `Command` is `bash tools/dink/boards --approved`, whose `Applies` line names `src/dink/`, `lib/Dink*/`, `test/dink/`, `tools/dink/simulator/`, `docs/dink/boards/` and a change of the `freeink-sdk` commit, and which has no `Tier` line; fails today because the gate is absent.
 - `Closing.test_ci_uploads_boards_on_failure` (unit): the `check` job of `dink-ci.yml` has a step guarded by `if: failure()` that uploads `build/dink/boards`; fails today because no such step exists.
-- `Closing.test_fonts_folder_holds_only_what_roles_name` (unit): `src/dink/assets/fonts/` holds exactly the files of C4 after Task 10: three TTF files, of which at most two are named `BeVietnamPro-*.ttf`, the two OFL texts and `SOURCES.md`.
+- `Closing.test_fonts_folder_holds_only_what_roles_name` (unit): `src/dink/assets/fonts/` holds exactly the files of C4 after Task 10: three TTF files, of which at most two are named `BeVietnamPro-*.ttf`, and the two OFL texts; the provenance record is `src/dink/assets/FONT-SOURCES.md`, outside the folder.
 - `Closing.test_token_change_is_caught` (integration, opt-in through `DINK_ACCEPTANCE_BUILT=1`): in a scratch copy of the tree with `kScreenMargin` changed, `bash tools/dink/boards --check` exits 1 and names boards and states with pixel counts; after `--update` for those boards `--check` exits 0, their rows read `pending` with Date, Words and Commit kept, and `--approved` exits 1 naming them.
 
 - [ ] **Step 2: Run the tests to verify they fail**

@@ -24,7 +24,8 @@ bash tools/dink/setup
 
 Installs the pinned toolchain and verifies it: Python 3.13, pioarduino Core
 6.2.0, the platform `61.04.00-RC1` and its packages, clang-format 21, CMake,
-Ninja and a host compiler (MSYS2 UCRT64 on Windows).
+Ninja and a host compiler (MSYS2 UCRT64 on Windows), and on Windows SDL2 for
+the simulator window.
 
 Green: one line `setup: <item> <version> ok` per item and exit 0. A line
 `setup: <item> <found> — expected <requirement>` names what is wrong.
@@ -63,6 +64,12 @@ Green: six lines `check: <step> ok` and exit 0. A failure prints
 `check: <step> FAILED — see build/dink/logs/<step>.log`; every step's full
 output is in `build/dink/logs/`.
 
+One script test is opt-in, because it builds the simulator a second time in a
+scratch tree: `Closing.test_token_change_is_caught` proves that a changed
+token fails the boards check. It is skipped unless `DINK_ACCEPTANCE_BUILT=1`
+is set and is run when an epic closes:
+`DINK_ACCEPTANCE_BUILT=1 python -m unittest tools.dink.tests.test_e1_closing`.
+
 Failures that upstream itself has are listed in `tools/dink/baseline.txt`,
 one per platform, each with a note in `docs/upstream-hooks.md`. Nothing under
 an additive root may be listed there.
@@ -96,6 +103,11 @@ row per board.
 - `--approved` is the boards gate. Green: exit 0, which needs every board to
   have an `approved` row and `--check` to pass; otherwise it prints
   `boards: <board>: <no-row|pending>`.
+
+The record is a convention, not a signature. Nothing binds a row to the
+owner: whoever can commit can write one, and `--approved` checks the images
+against the row, not who wrote it. The owner reading `approvals.md` at the
+boards gate is the check.
 
 `docs/dink/design-system.md` describes the tokens, the components and how a
 screen gets its board.

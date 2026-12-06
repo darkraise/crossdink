@@ -262,8 +262,8 @@ assignments can be changed in Settings; these are the defaults.
 │            [ Continue reading ]  │    │ ├──┤ Neuromancer                 │
 │                                  │    │ │  │ William Gibson         New  │
 │ Reading (4)                 All ›│    │ ├──┤ ...                         │
-│ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐  │    │                                  │
-│ │     │ │     │ │     │ │     │  │    │ Indexing 1,240 of 5,012 ·  ‹ 3/84 ›│
+│ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐  │    │ Indexing 1,240 of 5,012          │
+│ │     │ │     │ │     │ │     │  │    │                         ‹ 3/84 › │
 │ │ 62% │ │ 14% │ │  9% │ │  3% │  │    ├──────────────────────────────────┤
 │ └─────┘ └─────┘ └─────┘ └─────┘  │    │  Home   LIBRARY   Stats  Settings│
 │ Recently added                 › │    └──────────────────────────────────┘
