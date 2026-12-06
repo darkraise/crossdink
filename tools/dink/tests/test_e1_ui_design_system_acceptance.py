@@ -568,5 +568,415 @@ class Smoothing(unittest.TestCase):
         self.assertTrue(set(grays) & set("123456789abcde"), "no chrome pixel between level 1 and level 14")
 
 
+def lint(files):
+    """Run the source-rules lint over a scratch root holding the given files."""
+    root = Path(tempfile.mkdtemp(prefix="dink-lint-"))
+    try:
+        for relative, text in files.items():
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline=chr(10))
+        done = subprocess.run([sys.executable, str(REPO / LINT), "--root", str(root)], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=300)
+        return done
+    finally:
+        stubs.remove(root)
+
+
+def tokens():
+    text = (REPO / TOKENS).read_text(encoding="utf-8")
+    return {name: int(value) for name, value in re.findall(r"constexpr [a-z0-9_]+ (k[A-Za-z0-9]+) = ([0-9]+);", text)}
+
+
+def records():
+    RealRun.get()
+    for path in sorted(BOARDS_OUT.glob("*/*.json")):
+        yield path.relative_to(BOARDS_OUT).as_posix(), json.loads(path.read_text(encoding="utf-8"))
+
+
+class Tokens(unittest.TestCase):
+    def test_a5_tokens_hold_the_product_spec_values(self):
+        found = tokens()
+        expected = {
+            "kTouchTarget": 104, "kTargetGap": 16, "kTextCaption": 26, "kTextBody": 34, "kTextTitle": 44,
+            "kTextHeading": 56, "kScreenMargin": 32, "kReaderTextMin": 28, "kReaderTextMax": 72,
+            "kReaderTextStep": 2, "kReaderTextDefault": 44, "kReaderMarginMin": 24, "kReaderMarginMax": 96,
+            "kEdgeDeadBand": 24,
+        }
+        for name, value in expected.items():
+            self.assertEqual(found.get(name), value, name)
+
+    def test_a27_one_fixed_text_scale_and_no_ui_text_size_setting(self):
+        text = (REPO / TOKENS).read_text(encoding="utf-8")
+        sizes = re.findall(r"constexpr uint16_t (kText[A-Z][a-z]+) = ([0-9]+);", text)
+        self.assertEqual(sorted(value for _, value in sizes), ["26", "34", "44", "56"])
+        self.assertEqual(max(int(value) for _, value in sizes), 56)
+        pattern = re.compile(r"(?i)text size|font size|interface size|ui size|display size|zoom")
+        for name, record in records():
+            if not name.startswith(("settings/groups", "settings/page-")) or name.startswith("settings/page-reading"):
+                continue
+            for label in record["labels"]:
+                self.assertIsNone(pattern.search(label["text"]), f"{name}: {label['text']}")
+
+
+class Lint(unittest.TestCase):
+    def test_a6_raw_value_lint(self):
+        clean = "namespace dink { inline int f(int a) { return a + 2; } }" + chr(10)
+        control = lint({"src/dink/screens/Good.cpp": clean, "src/dink/ui/components/Good.h": clean})
+        self.assertEqual(control.returncode, 0, output(control))
+        for relative in ("src/dink/screens/Bad.cpp", "src/dink/ui/components/Bad.h"):
+            with self.subTest(relative=relative):
+                bad = lint({relative: "namespace dink { inline int f() { return 7; } }" + chr(10)})
+                self.assertNotEqual(bad.returncode, 0, output(bad))
+                self.assertIn(relative, output(bad))
+                colour = lint({relative: "namespace dink { struct S { freeink::ui::Color c; }; }" + chr(10)})
+                self.assertNotEqual(colour.returncode, 0, output(colour))
+                self.assertIn(relative, output(colour))
+        real = subprocess.run([sys.executable, str(REPO / LINT), "--root", str(REPO)], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=600)
+        self.assertEqual(real.returncode, 0, output(real))
+
+    def test_a8_view_and_renderer_source_rules(self):
+        cases = {
+            "an Arduino header": ("src/dink/ui/Bad.cpp", "#include <Arduino.h>"),
+            "an ESP-IDF header": ("src/dink/screens/Bad.cpp", "#include <esp_system.h>"),
+            "a hardware-layer header": ("src/dink/ui/Bad.h", '#include "HalDisplay.h"'),
+            "an upstream src header": ("src/dink/screens/Bad.h", '#include "CrossPointSettings.h"'),
+            "a dynamically initialised global": ("src/dink/ui/Bad.cpp", "int g = compute();"),
+            "a float": ("src/dink/screens/Bad.cpp", "float scale = 1;"),
+            "a double": ("src/dink/ui/Bad.h", "inline double ratio();"),
+            "the GRAY16 define": ("src/dink/ui/Bad.h", "#define FREEINK_UI_GRAY16 1"),
+            "a simulator float": ("tools/dink/simulator/Bad.cpp", "float scale = 1;"),
+            "a test double": ("test/dink/Bad.cpp", "double ratio = 1;"),
+        }
+        control = lint({"src/dink/ui/Ok.h": "#pragma once" + chr(10) + "#include <cstdint>" + chr(10),
+                        "src/dink/screens/Ok.cpp": "#include <cstdint>" + chr(10) + "static const int kCount = 2;" + chr(10)})
+        self.assertEqual(control.returncode, 0, output(control))
+        for label, (relative, body) in cases.items():
+            with self.subTest(label):
+                done = lint({relative: body + chr(10)})
+                self.assertNotEqual(done.returncode, 0, output(done))
+                self.assertIn(relative, output(done))
+        for folder in ("src/dink/ui", "src/dink/screens"):
+            for path in (REPO / folder).rglob("*"):
+                if path.suffix not in (".h", ".cpp"):
+                    continue
+                code = re.sub(r"//[^" + chr(10) + "]*|/[*].*?[*]/", "", path.read_text(encoding="utf-8"), flags=re.S)
+                self.assertIsNone(re.search(r"(?<![A-Za-z0-9_])(float|double)(?![A-Za-z0-9_])", code), str(path))
+                self.assertIsNone(re.search(r"#include [<]Arduino[.]h[>]|#define[ ]+FREEINK_UI_GRAY16", code), str(path))
+
+    def test_a10_screens_call_no_drawing_primitive(self):
+        control = lint({"src/dink/screens/Ok.cpp": "void f() { drawButton(c, r, p); }" + chr(10)})
+        self.assertEqual(control.returncode, 0, output(control))
+        for call in ("canvas.fill(r)", "target->text(r)", "canvas.stroke(r)", "canvas.line(a, b)", "canvas.image(r)"):
+            with self.subTest(call=call):
+                done = lint({"src/dink/screens/Bad.cpp": "void f() { " + call + "; }" + chr(10)})
+                self.assertNotEqual(done.returncode, 0, output(done))
+                self.assertIn("src/dink/screens/Bad.cpp", output(done))
+
+    def test_a17_pager_not_scroll_and_no_time_input(self):
+        paged = 0
+        for name, record in records():
+            if not name.endswith(".light.en.json"):
+                continue
+            texts = [label["text"] for label in record["labels"]]
+            self.assertFalse(record["scrollIndicator"], name)
+            counts = [int(t.split()[-1].replace(",", "")) for t in texts if re.fullmatch(r"Page [0-9]+ of [0-9,]+", t)]
+            if any(c > 1 for c in counts):
+                self.assertTrue(record["pager"], name)
+                paged += 1
+            if name.startswith(("library/populated-list", "library/worst-case", "library/filter-")):
+                self.assertTrue(record["pager"], name)
+        self.assertGreaterEqual(paged, 4)
+        for body in ("#include <chrono>", "inline long now() { return millis(); }", "#include <ctime>"):
+            with self.subTest(body=body):
+                done = lint({"src/dink/screens/Bad.cpp": body + chr(10)})
+                self.assertNotEqual(done.returncode, 0, output(done))
+                self.assertIn("src/dink/screens/Bad.cpp", output(done))
+
+
+class Records(unittest.TestCase):
+    def test_a11_targets_are_104_square_and_16_apart(self):
+        failures, seen = [], 0
+        for name, record in records():
+            targets = record["targets"]
+            plain = [t for t in targets if not t["key"]]
+            for t in plain:
+                seen += 1
+                x, y, w, h = t["hit"]
+                if w < 104 or h < 104:
+                    failures.append(f"{name}: {t['hit']} is smaller than 104x104")
+            for i, a in enumerate(plain):
+                for b in plain[i + 1:]:
+                    if a["layer"] != b["layer"]:
+                        continue
+                    ax, ay, aw, ah = a["hit"]
+                    bx, by, bw, bh = b["hit"]
+                    dx = max(0, bx - (ax + aw), ax - (bx + bw))
+                    dy = max(0, by - (ay + ah), ay - (by + bh))
+                    if max(dx, dy) < 16:
+                        failures.append(f"{name}: {a['hit']} and {b['hit']} are closer than 16")
+        self.assertGreater(seen, 500)
+        self.assertEqual(failures, [])
+
+    def test_a15_no_fixed_label_is_truncated(self):
+        checked, truncated = 0, []
+        for name, record in records():
+            checked += 1
+            if record["truncatedLabels"]:
+                truncated.append((name, record["truncatedLabels"]))
+        self.assertGreater(checked, 500)
+        self.assertEqual(truncated, [])
+
+    def test_a30_keyboard_is_qwerty_ten_per_row_full_width(self):
+        record = json.loads((BOARDS_OUT / "components/search-keyboard-default.light.en.json").read_text(encoding="utf-8"))
+        keys = [t for t in record["targets"] if t["key"]]
+        rows = {}
+        for key in keys:
+            rows.setdefault(key["hit"][1], []).append(key)
+        self.assertEqual(len(rows), 4)
+        glyphs = []
+        for y, row in sorted(rows.items()):
+            row.sort(key=lambda t: t["hit"][0])
+            self.assertEqual(len(row), 10, y)
+            self.assertEqual(row[0]["hit"][0], 0)
+            self.assertEqual(row[-1]["hit"][0] + row[-1]["hit"][2], 684)
+            for a, b in zip(row, row[1:]):
+                self.assertEqual(a["hit"][0] + a["hit"][2], b["hit"][0])
+            for key in row:
+                self.assertGreaterEqual(key["hit"][2], 64)
+                self.assertGreaterEqual(key["hit"][3], 104)
+            letters = ""
+            for key in row:
+                kx, ky, kw, kh = key["hit"]
+                inside = [l["text"] for l in record["labels"]
+                          if kx <= l["rect"][0] + l["rect"][2] // 2 < kx + kw and ky <= l["rect"][1] + l["rect"][3] // 2 < ky + kh]
+                letters += "".join(inside)
+            glyphs.append(letters)
+        text = "".join(glyphs).lower()
+        for run in ("qwertyuiop", "asdfghjkl", "zxcvbnm"):
+            self.assertIn(run, text)
+        self.assertTrue(all(ord(c) < 128 for c in text), text)
+
+
+class Catalogue(unittest.TestCase):
+    COMPONENT_STATES = {
+        "status-strip": 3, "tab-bar": 4, "hero-card": 3, "cover-tile": 4, "book-row": 3, "segmented-filter": 4,
+        "pager": 5, "sheet": 1, "slider-row": 4, "setting-row": 5, "toast": 3, "inline-progress": 3,
+        "empty-state": 3, "button": 13, "header-bar": 5, "confirm-dialog": 3, "search-keyboard": 4,
+    }
+    SCREEN_STATES = {
+        "home": [("populated",), ("first", "use"), ("nothing", "progress"), ("one", "book"), ("worst", "case"),
+                 ("loading",), ("indexing",), ("error",), ("undo",), ("battery", "low"), ("battery", "charging"),
+                 ("focus", "continue"), ("focus", "tile"), ("focus", "tab"), ("pressed",)],
+        "library": [("populated", "list"), ("populated", "grid"), ("filter", "unread"), ("filter", "finished"),
+                    ("filter", "all"), ("sort",), ("folders",), ("search", "results"), ("search", "none"),
+                    ("empty", "first"), ("empty", "filtered"), ("indexing",), ("loading",), ("worst", "case"),
+                    ("error",), ("focus", "row"), ("focus", "filter"), ("pressed", "row")],
+        "reading-page": [("reading",), ("footer", "percent"), ("footer", "hidden"), ("28",), ("44",), ("72",),
+                         ("margin", "24"), ("margin", "96"), ("en",), ("vi",), ("chapter",), ("image",),
+                         ("bookmarked",), ("worst", "case"), ("loading",), ("error",)],
+        "reader-chrome": [("shown",), ("long", "title"), ("bookmarked",), ("scrubbing",), ("no", "chapters"),
+                          ("focus", "back"), ("focus", "scrubber"), ("focus", "text"), ("pressed", "contents")],
+        "quick-panel": [("open", "home"), ("open", "reading"), ("min",), ("mid",), ("max",), ("light", "off"),
+                        ("wifi", "off"), ("wifi", "connecting"), ("wifi", "on"), ("night", "off"), ("night", "on"),
+                        ("refresh", "pressed"), ("error",), ("worst", "case"), ("focus", "slider"),
+                        ("focus", "toggle")],
+        "book-sheet": [("in", "progress"), ("unread",), ("finished",), ("details",), ("delete",), ("worst", "case"),
+                       ("focus",), ("pressed",)],
+        "text-sheet": [("open",), ("limit", "min"), ("limit", "max"), ("worst", "case"), ("applying",), ("focus",),
+                       ("pressed",)],
+        "settings": [("groups",), ("page", "reading"), ("page", "display"), ("page", "controls"),
+                     ("page", "library"), ("page", "network"), ("page", "device"), ("changing", "choice"),
+                     ("changing", "toggle"), ("changing", "stepper"), ("worst", "case"), ("focus", "group"),
+                     ("focus", "row"), ("pressed",)],
+        "first-run-setup": [("language",), ("font",), ("tap", "zones"), ("last", "step"), ("focus",)],
+        "sleep-screen": [("cover",), ("chosen", "image"), ("placeholder",), ("long", "title"), ("no", "book"),
+                         ("low", "battery")],
+        "no-sd-card": [("no", "card"), ("unreadable",)],
+        "low-battery": [("too", "low"), ("charging",)],
+        "crash-report": [("restarted",), ("boot", "loop")],
+        "firmware-update": [("found",), ("installing",), ("updated",), ("failed",), ("invalid",)],
+    }
+
+    @staticmethod
+    def by_board():
+        boards = {}
+        for entry in catalogue():
+            board, state = entry.split("/")
+            boards.setdefault(board, []).append(state)
+        return boards
+
+    def test_a12_the_catalogue_holds_fifteen_boards_with_every_named_state(self):
+        boards = self.by_board()
+        self.assertEqual(sorted(boards), sorted(BOARDS))
+        for screen, wanted in self.SCREEN_STATES.items():
+            free = list(boards[screen])
+            for tokens_ in wanted:
+                match = next((s for s in free if all(t in s.split("-") or t in s for t in tokens_)), None)
+                self.assertIsNotNone(match, f"{screen}: no state for {tokens_} among {free}")
+                free.remove(match)
+
+    def test_a9_components_board_shows_each_component_in_each_state_in_both_themes(self):
+        states = self.by_board()["components"]
+        for component, count in self.COMPONENT_STATES.items():
+            names = [s for s in states if s == component or s.startswith(component + "-")]
+            self.assertEqual(len(names), count, f"{component}: {names}")
+            for state in names:
+                for theme in THEMES:
+                    self.assertTrue((BOARDS_OUT / "components" / f"{state}.{theme}.en.png").is_file(), state)
+
+    def test_a19_component_set_is_the_thirteen_plus_four(self):
+        names = {s for s in self.by_board()["components"] if s != "basics"}
+        shown = {c for c in self.COMPONENT_STATES if any(n == c or n.startswith(c + "-") for n in names)}
+        self.assertEqual(len(shown), 17)
+        for added in ("button", "header-bar", "confirm-dialog", "search-keyboard"):
+            self.assertIn(added, shown)
+        unexplained = [n for n in names if not any(n == c or n.startswith(c + "-") for c in self.COMPONENT_STATES)]
+        self.assertEqual(unexplained, [])
+
+    def test_a13_matrix_answers_every_catalogue_state_for_every_screen(self):
+        RealRun.get()
+        page = (BOARDS_OUT / "matrix.html").read_text(encoding="utf-8")
+        self.assertIn("matrix.html", (BOARDS_OUT / "index.html").read_text(encoding="utf-8"))
+        boards = self.by_board()
+        rows = {m.group(1): m.group(2) for m in re.finditer(r'<tr id="([a-z-]+)">(.*?)</tr>', page, re.S)}
+        self.assertEqual(sorted(rows), sorted(SCREENS))
+        columns = ["loading", "empty", "populated", "worst case", "error", "offline", "low battery", "no SD card", "indexing"]
+        header = re.findall(r"<th>([^<]+)</th>", re.search(r"<tr><th>Screen</th>.*?</tr>", page, re.S).group(0))[1:]
+        self.assertEqual(header, columns)
+        for screen, row in rows.items():
+            cells = re.findall(r"<td>(.*?)</td>", row, re.S)
+            self.assertEqual(len(cells), 9, screen)
+            for column, cell in zip(columns, cells):
+                links = re.findall(r'href="([a-z-]+)[.]html#([a-z0-9-]+)"', cell)
+                if links:
+                    for board, state in links:
+                        self.assertIn(state, boards[board], f"{screen}/{column}")
+                else:
+                    text = re.sub(r"<[^>]+>", "", cell).strip()
+                    self.assertGreaterEqual(len(text), 20, f"{screen}/{column}: {text!r}")
+                    if text.startswith(("none", "deferred")):
+                        self.assertRegex(text, r"^(none|deferred to [^:]+): .{8,}", f"{screen}/{column}")
+
+    def test_a29_populated_and_worst_case_states_are_in_vietnamese_with_both_strings(self):
+        RealRun.get()
+        page = (BOARDS_OUT / "matrix.html").read_text(encoding="utf-8")
+        columns = ["loading", "empty", "populated", "worst case", "error", "offline", "low battery", "no SD card", "indexing"]
+        wanted = set()
+        for screen, row in re.findall(r'<tr id="([a-z-]+)">(.*?)</tr>', page, re.S):
+            cells = re.findall(r"<td>(.*?)</td>", row, re.S)
+            for column in ("populated", "worst case"):
+                for board, state in re.findall(r'href="([a-z-]+)[.]html#([a-z0-9-]+)"', cells[columns.index(column)]):
+                    wanted.add((board, state))
+        self.assertGreater(len(wanted), 20)
+        missing = [(b, s, t) for b, s in sorted(wanted) for t in THEMES
+                   if not (BOARDS_OUT / b / f"{s}.{t}.vi.png").is_file()]
+        self.assertEqual(missing, [])
+        import html
+        copy = (BOARDS_OUT / "copy.html").read_text(encoding="utf-8")
+        table = {int(i): (html.unescape(en).strip(), html.unescape(vi).strip()) for i, en, vi in re.findall(
+            r'<tr id="string-([0-9]+)"><th>[0-9]+</th><td>(.*?)</td><td lang="vi">(.*?)</td>', copy, re.S)}
+        self.assertGreater(len(table), 50)
+        used = set()
+        for name, record in records():
+            for label in record["labels"]:
+                if label["stringId"] >= 0:
+                    used.add(label["stringId"])
+        self.assertGreater(len(used), 50)
+        for string_id in sorted(used):
+            self.assertIn(string_id, table)
+            self.assertTrue(table[string_id][0], string_id)
+            self.assertTrue(table[string_id][1], string_id)
+
+    def test_a14_worst_case_states_are_built_from_the_dataset(self):
+        import unicodedata
+        RealRun.get()
+        library = json.loads((BOARDS_OUT / "library/worst-case.light.en.json").read_text(encoding="utf-8"))
+        texts = [l["text"] for l in library["labels"]]
+        pager = [t for t in texts if re.fullmatch(r"Page 1 of [0-9,]+", t)]
+        self.assertEqual(len(pager), 1, texts)
+        pages = int(pager[0].split()[-1].replace(",", ""))
+        per_page = -(-5000 // pages)
+        self.assertTrue(3 <= per_page <= 12, (pages, per_page))
+        self.assertTrue([l for l in library["labels"] if l["missingGlyphs"] >= 1], "no missing-glyph box")
+        everything = []
+        for name, record in records():
+            if name.startswith(("library/worst-case", "home/worst-case", "sleep-screen/long-title", "book-sheet/worst-case")):
+                everything += record["labels"]
+        self.assertTrue([l for l in everything if l["ellipsised"]], "no cut title")
+        decomposed = [l for name, record in records() for l in record["labels"]
+                      if any(unicodedata.combining(c) for c in l["text"])]
+        self.assertTrue(decomposed, "no decomposed Vietnamese title")
+
+
+class Surface(unittest.TestCase):
+    def test_a3_unknown_names_exit_non_zero_list_valid_names_and_write_nothing(self):
+        cases = [("--board", "nosuch-screen", "home"), ("--board", "home", "--state", "nosuch-state", "populated"),
+                 ("--board", "home", "--theme", "nosuch-theme", "night"), ("--board", "home", "--lang", "nosuch-lang", "vi")]
+        for case in cases:
+            *arguments, listed = case
+            with self.subTest(arguments=arguments):
+                out = QA / "unknown"
+                shutil.rmtree(out, ignore_errors=True)
+                out.mkdir(parents=True)
+                done = sim("render", "--out", str(out), *arguments)
+                self.assertNotEqual(done.returncode, 0, output(done))
+                self.assertIn(listed, output(done))
+                self.assertEqual(list(out.rglob("*.png")), [])
+
+    def test_a26_firmware_budget_hooks_and_submodule(self):
+        firmware = REPO / "build/dink/firmware/firmware.bin"
+        if not firmware.is_file():
+            self.skipTest("no firmware build on disk")
+        done = bash('source tools/dink/env.sh && python tools/dink/firmware_budget.py --baseline docs/dink/baseline/e1-firmware-size.txt --bin build/dink/firmware/firmware.bin --limit 4096')
+        self.assertEqual(done.returncode, 0, output(done))
+        audit = bash("source tools/dink/env.sh && python tools/dink/hooks-audit")
+        self.assertEqual(audit.returncode, 0, output(audit))
+        changed = subprocess.run(["git", "diff", "--name-only", "a2ce5312", "HEAD", "--", "freeink-sdk", ".gitmodules"],
+                                 cwd=REPO, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(changed, "")
+
+    def test_a32_font_options_match_platformio(self):
+        done = bash("source tools/dink/env.sh && dink_pio project config --json-output > build/dink/qa-scratch/pio.json")
+        self.assertEqual(done.returncode, 0, output(done))
+        config = json.loads((QA / "pio.json").read_text(encoding="utf-8"))
+        flags = []
+        for section, items in config:
+            if section == "env:metalio_eink4_plus":
+                for key, value in items:
+                    if key == "build_flags":
+                        flags = value if isinstance(value, list) else [value]
+        wanted = sorted(re.sub(r"^-D", "", f) for f in flags if f.startswith("-DFREEINK_FONT_"))
+        self.assertTrue(wanted)
+        compiled = sim("font-options")
+        self.assertEqual(compiled.returncode, 0, output(compiled))
+        self.assertEqual(sorted(l.strip() for l in compiled.stdout.splitlines() if l.strip()), wanted)
+        tool = "python tools/dink/simulator/font_options.py --ini platformio.ini --env metalio_eink4_plus --compare "
+        same = bash("source tools/dink/env.sh && " + tool + "build/dink/qa-scratch/pio.json")
+        self.assertEqual(same.returncode, 0, output(same))
+        name, value = wanted[0].split("=")
+        changed = config
+        for section, items in changed:
+            if section == "env:metalio_eink4_plus":
+                for item in items:
+                    if item[0] == "build_flags":
+                        item[1] = [f.replace(wanted[0], name + "=" + ("0" if value != "0" else "1")) for f in item[1]]
+        (QA / "pio-changed.json").write_text(json.dumps(changed), encoding="utf-8")
+        differs = bash("source tools/dink/env.sh && " + tool + "build/dink/qa-scratch/pio-changed.json")
+        self.assertNotEqual(differs.returncode, 0, output(differs))
+        self.assertIn(name, output(differs))
+
+    def test_a33_font_folder_holds_only_role_fonts_and_licences(self):
+        folder = REPO / "src/dink/assets/fonts"
+        fonts = sorted(p.name for p in folder.iterdir() if p.suffix.lower() in (".ttf", ".otf", ".woff", ".woff2"))
+        self.assertEqual(fonts, ["Bitter-wght.ttf", "Literata-Regular.ttf"])
+        names = [p.name for p in folder.iterdir()]
+        for family in ("Bitter", "Literata"):
+            licence = [n for n in names if "OFL" in n and family in n]
+            self.assertEqual(len(licence), 1, names)
+            self.assertIn("SIL OPEN FONT LICENSE", (folder / licence[0]).read_text(encoding="utf-8", errors="replace").upper())
+
+
 if __name__ == "__main__":
     unittest.main()
