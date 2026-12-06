@@ -68,6 +68,14 @@
   - Asked what happens to the work branch when the plan is finished, the owner answered
     "Merge into feat/crossdink (Recommended)".
   - Asked to approve the spec, the owner answered "Approve and run unattended".
+- **Finishing (2026-12-07).** Asked how to resolve the UI proof's dispute of UI-1 (the
+  token file defines neither the chrome colours nor the font roles), the owner answered
+  "Amend the wording (Recommended)": UI-1, 3.1 and 3.4 now say where each is defined.
+  Asked whether the two deferred Important look findings stay deferred, the owner answered
+  "Fix before merge": the Text sheet's settings are disabled while a change is applied and
+  the Quick panel's Wi-Fi button is disabled while connecting; the setting row gains the
+  `disabled` state (3.5), and 3.8 reads as the two boards now show. Asked whether the
+  Components board is approved as it stands, the owner answered "Yes, approved".
 
 Early CI: first — consented 2026-12-04
 
@@ -126,7 +134,7 @@ move the SDK submodule.
 
 | Path | Holds |
 |---|---|
-| `src/dink/ui/DinkTokens.h` | The design tokens (UI-1). The only file that may hold a raw size or colour |
+| `src/dink/ui/DinkTokens.h` | The design tokens (UI-1): every raw size, count and look value |
 | `src/dink/ui/` | The drawing layer, the theme mapping, font roles, the string table and the components (UI-2) |
 | `src/dink/screens/` | One view per screen: a plain state struct and a draw function |
 | `src/dink/assets/fonts/` | The bundled TTF files and their Open Font License texts |
@@ -276,8 +284,11 @@ and from then on the device runs the same source the boards were rendered with.
 
 ### 3.4 Tokens (UI-1)
 
-`DinkTokens.h` is the single source of every size and colour, and maps onto the toolkit's
-`ThemeTokens` through one function.
+`DinkTokens.h` is the single source of every size, count and look value, and maps onto the
+toolkit's `ThemeTokens` through one function (`toThemeTokens()` in `Theme.h`). Chrome has
+two colours, ink and paper (`Tone` in `Theme.h`); only the drawing layer names the
+toolkit's black and white, and Night swaps them through the inverting target. The font
+roles are `FontRole` in `Fonts.h`.
 
 Fixed by the product spec and not varied by the look round: minimum touch target 104×104
 px, minimum gap between targets 16 px, the four chrome text sizes, screen margin 32 px,
@@ -323,7 +334,7 @@ rules and labels.
 | 7 | Pager | new | default, key focus, pressed, disabled at the first and last page |
 | 8 | Sheet | toolkit sheet | default |
 | 9 | Slider row | toolkit slider row; the chapter scrubber is a variant | default, key focus, pressed mid-drag, disabled |
-| 10 | Setting row | toolkit setting, toggle and stepper rows | default, key focus, pressed, checked, disabled at a stepper's limit |
+| 10 | Setting row | toolkit setting, toggle and stepper rows | default, key focus, pressed, checked, disabled at a stepper's limit, disabled |
 | 11 | Toast | toolkit toast, with an optional action | default; on its action, key focus and pressed |
 | 12 | Inline progress | toolkit progress bar, with a label and Cancel | default; on Cancel, key focus and pressed |
 | 13 | Empty-state block | toolkit message panel | default; on its action, key focus and pressed |
@@ -508,7 +519,7 @@ commit as the board's approval.
 |---|---|
 | open | over Home and over the reading page: brightness, warmth, Wi-Fi, Night, Refresh, Transfer, Sleep, clock |
 | sliders | minimum, middle, maximum; light off |
-| toggles | Wi-Fi off, connecting, on; Night off and on; Refresh pressed |
+| toggles | Wi-Fi off, connecting (its button disabled), on; Night off and on; Refresh pressed |
 | error | Wi-Fi returns to off with the toast "Couldn't connect to [network]" |
 | worst case | the error toast with a 32-character network name |
 | key focus | the ring on a slider and on a toggle |
@@ -532,7 +543,7 @@ commit as the board's approval.
 | open | over the reading page: font, size, line spacing, margins, alignment, Only this book; the page above the sheet stays visible |
 | limits | size at 28 px with decrease disabled; at 72 px with increase disabled |
 | worst case | twelve card fonts with long names, paged inside the sheet |
-| applying | inline progress in the sheet while the page is laid out again |
+| applying | inline progress in the sheet while the page is laid out again; the settings and the font pager are disabled and Cancel is the only target |
 | key focus, pressed | the ring on the size stepper; the highlight on a font |
 
 **Settings** (UI-9)
@@ -734,9 +745,11 @@ below; every other item belongs to the epic the product spec's section 10 names.
 ### UI
 
 - **UI-1** — Design tokens: `src/dink/ui/DinkTokens.h` defines the sizes of product spec
-  8.2, the black and white chrome colours for Light and Night, the chrome smoothing
-  switch, the font roles for the two bundled families, and the focus ring style. No view
-  or component holds a raw size or colour (3.4).
+  8.2, the type weights, the chrome smoothing switch and the focus ring style. The black
+  and white chrome colours are ink and paper (`Tone` in `src/dink/ui/Theme.h`), black on
+  white in Light and swapped in Night; the font roles for the two bundled families are
+  `FontRole` in `src/dink/ui/Fonts.h`. No view or component holds a raw size or colour
+  (3.4).
 - **UI-2** — Component set: the seventeen components and four basics of 3.5, each
   rendered on the Components board, a component in every control state 3.5 lists for it.
   Every screen is built only from them. Board: `docs/dink/boards/components/`.

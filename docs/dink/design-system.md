@@ -8,8 +8,10 @@ takes everything it shows from the state struct it is given.
 
 ## Tokens
 
-Every size, count and colour is a constant of `src/dink/ui/DinkTokens.h`
-(namespace `dink::tokens`). A file under `src/dink/screens/` or
+Every size, count and look value is a constant of `src/dink/ui/DinkTokens.h`
+(namespace `dink::tokens`). Chrome has two colours, `Tone::Ink` and
+`Tone::Paper` of `src/dink/ui/Theme.h`, and the font roles are `FontRole` of
+`src/dink/ui/Fonts.h`. A file under `src/dink/screens/` or
 `src/dink/ui/components/` holds no integer literal above 2 and names no
 toolkit colour; `test/dink/lint/source_rules.py` fails the host tests when one
 does.
